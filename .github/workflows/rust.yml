@@ -38,6 +38,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --locked
       - run: cargo test --locked
+      - name: AVX-512 builds are refused (RUSTSEC-2026-0620)
+        if: matrix.os == 'ubuntu-latest'
+        run: bash scripts/refuse-avx512.sh
 
   vectors:
     name: Test vectors (independent Python check)

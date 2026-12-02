@@ -5,6 +5,19 @@
 //! Editing, deleting or reordering any receipt therefore breaks verification at a known index.
 //! See `docs/design.md`, section 7.
 
+// RUSTSEC-2026-0620: curve25519-dalek up to 5.0.0 can compute a wrong scalar multiplication on its
+// AVX-512 backend, and Ed25519 verification may be affected. On 5.0.0 that backend is picked only by
+// these two build settings, so refuse both until the lock file moves to 5.1.0 (#244).
+#[cfg(curve25519_dalek_backend = "avx512")]
+compile_error!(
+    "RUSTSEC-2026-0620: do not build mohar-core with curve25519_dalek_backend=\"avx512\" (see #244)"
+);
+#[cfg(all(target_feature = "avx512ifma", target_feature = "avx512vl"))]
+compile_error!(
+    "RUSTSEC-2026-0620: do not build mohar-core with avx512ifma and avx512vl enabled, \
+     for example -C target-cpu=native on an AVX-512 machine (see #244)"
+);
+
 use ed25519_dalek::{Signature, Signer, Verifier};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

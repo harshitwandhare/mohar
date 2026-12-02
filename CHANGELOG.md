@@ -7,6 +7,14 @@ receipt format; each such change is called out.
 
 ## [Unreleased]
 
+### Security
+
+- mohar-core now refuses to compile with curve25519-dalek's AVX-512 backend, which can compute wrong
+  results under RUSTSEC-2026-0620 (#245). On the curve25519-dalek 5.0.0 we lock, that backend is used
+  only when a build sets `--cfg curve25519_dalek_backend="avx512"` or enables `avx512ifma` and
+  `avx512vl` (for example `-C target-cpu=native` on an AVX-512 machine). Released binaries set neither.
+  The move to the fixed 5.1.0 follows once it is two weeks old (#244).
+
 ### Fixed
 
 - Releasing a quarantine now covers the lessons the person reviewed (#241). A later serious failure
