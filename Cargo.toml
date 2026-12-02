@@ -12,6 +12,8 @@ rust-version = "1.95"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+# mohar-core refuses curve25519-dalek's AVX-512 backend by this cfg (RUSTSEC-2026-0620, #244).
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(curve25519_dalek_backend, values(any()))'] }
 
 [workspace.lints.clippy]
 unwrap_used = "deny"

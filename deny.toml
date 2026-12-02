@@ -8,6 +8,11 @@ all-features = true
 # Any RustSec advisory (vulnerable, unsound or unmaintained) fails the build.
 version = 2
 yanked = "deny"
+ignore = [
+  # The fix (curve25519-dalek 5.1.0, 2026-11-29) is younger than our two-week rule. Until #244 moves
+  # to it, mohar-core refuses to compile in both configurations that pick the AVX-512 backend.
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend refused at compile time until #244" },
+]
 
 [licenses]
 version = 2
