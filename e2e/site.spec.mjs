@@ -544,6 +544,24 @@ test('each page shares its own title and description', async ({ request }) => {
   }
 });
 
+// Checklist item 17: the link preview card. Every page must point at our own production host, the
+// image must be a PNG of exactly the size the page declares, and small enough that previews load it.
+test('every page has a link preview image of the declared size, under 300 KB', async ({ request }) => {
+  for (const path of pages) {
+    const html = await (await request.get(path)).text();
+    const meta = key => html.match(new RegExp(`<meta property="og:image${key}" content="([^"]*)"`))?.[1];
+    const url = meta('');
+    expect(url, `${path} og:image`).toMatch(/^https:\/\/mohar-liard\.vercel\.app\/assets\//);
+    expect(meta(':alt'), `${path} og:image:alt`).toBeTruthy();
+    expect([meta(':width'), meta(':height')], `${path} declared size`).toEqual(['1200', '630']);
+    const png = await (await request.get(new URL(url).pathname)).body();
+    expect(png.subarray(1, 4).toString(), `${path} og:image is a PNG`).toBe('PNG');
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)], `${path} og:image size`)
+      .toEqual([Number(meta(':width')), Number(meta(':height'))]);
+    expect(png.length, `${path} og:image bytes`).toBeLessThan(300 * 1024);
+  }
+});
+
 // Checklist item 11: the 3D seal draws nothing while it is scrolled out of view, and draws again when
 // it comes back. Counted at the WebGL calls, so a loop that keeps rendering off screen fails.
 test('the 3D seal stops drawing while scrolled away and starts again when it is back', async ({ page }) => {
