@@ -259,6 +259,17 @@ test('the hero picture stays inside its box and the hint under it is on the firs
   expect(hint.y + hint.height, 'hint bottom').toBeLessThanOrEqual(vh);
 });
 
+// On a 390x844 phone the stamp is the first thing after the two buttons. If copy or spacing grows above
+// it, the signature picture drops below the first screen and the page opens on text alone.
+test('on a phone the whole stamp is on the first screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const seal = await page.locator('#seal3d').boundingBox();
+  expect(seal.height, 'stamp box height').toBeGreaterThan(200);
+  expect(seal.y, 'stamp top').toBeGreaterThanOrEqual(0);
+  expect(seal.y + seal.height, 'stamp bottom').toBeLessThanOrEqual(844);
+});
+
 test('every page uses the gold seal for its icons and header mark, and each one loads', async ({ page, request }) => {
   const pages = readdirSync('site').filter(f => f.endsWith('.html'));
   for (const p of pages) {
