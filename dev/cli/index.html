@@ -1573,7 +1573,8 @@ fail keeps it. Either way it changes nothing about the agent. Open re-checks and
 from the log on start.</p>
 <p><code>/v1/person</code> records what a person did as a signed receipt (receipt spec section 5.1) and applies it:
 <code>promote</code> with <code>lesson</code> (the <code>failure</code> hash from a lesson) shares that lesson with every agent on its
-capability; <code>release</code> lets an agent's quarantined lessons through again; <code>extend</code> with <code>capability</code> and
+capability; <code>withdraw</code> with <code>lesson</code> takes a lesson the person judged wrong away from its agent and the
+team for good; <code>release</code> lets an agent's quarantined lessons through again; <code>extend</code> with <code>capability</code> and
 <code>until</code> (seconds since the epoch) moves a remediation plan's deadline later. An act that would change
 nothing, such as releasing an agent with no quarantine or moving a deadline earlier, gets a 409 and writes
 nothing. The daemon replays these receipts on start, so they survive a restart. <code>by</code> is recorded as
