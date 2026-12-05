@@ -96,6 +96,8 @@ pub struct Book {
     quarantine: BTreeMap<String, (u64, String)>,
     /// Per agent, the time up to which a person has reviewed and released its lessons (#241).
     released: BTreeMap<String, u64>,
+    /// Lessons a person withdrew: no agent gets them again (#236).
+    withdrawn: BTreeSet<usize>,
 }
 
 impl Book {
@@ -107,6 +109,7 @@ impl Book {
             team: BTreeSet::new(),
             quarantine: BTreeMap::new(),
             released: BTreeMap::new(),
+            withdrawn: BTreeSet::new(),
         }
     }
 
@@ -160,13 +163,25 @@ impl Book {
     }
 
     /// A person promotes a lesson to the team: every agent on its capability gets it. Returns false
-    /// if there is no such lesson.
+    /// if there is no such lesson or it was withdrawn.
     pub fn promote(&mut self, id: usize) -> bool {
-        if id >= self.lessons.len() {
+        if id >= self.lessons.len() || self.withdrawn.contains(&id) {
             return false;
         }
         self.team.insert(id);
         true
+    }
+
+    /// A person withdraws a lesson they judged wrong: neither its own agent nor the team gets it
+    /// again, and no release brings it back. Returns false if there is no such lesson or it was
+    /// already withdrawn.
+    pub fn withdraw(&mut self, id: usize) -> bool {
+        id < self.lessons.len() && self.withdrawn.insert(id)
+    }
+
+    /// Whether a person withdrew lesson `id`.
+    pub fn is_withdrawn(&self, id: usize) -> bool {
+        self.withdrawn.contains(&id)
     }
 
     /// After a serious failure at `at`, withhold every lesson `agent` built up until then that no
@@ -220,6 +235,7 @@ impl Book {
             .filter(|(id, l)| {
                 l.capability == capability
                     && (l.agent == agent || self.team.contains(id))
+                    && !self.withdrawn.contains(id)
                     && !self.withheld(l)
             })
             .map(|(_, l)| l)

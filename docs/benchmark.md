@@ -36,7 +36,7 @@ with no person stopping a failure first, and the lessons go into the real lesson
 (`mohar_core::lessons::Book`) the way the daemon fills it: each failure writes a signed lesson, a
 failure on `deploy` (S3) quarantines the agent's earlier lessons, and a pass fixes the agent's open
 lessons on that capability. A person promotes one fixed lesson in ten to the team, spots half of the
-planted ones among them and leaves those out, and releases each quarantine a day after it opens. The
+planted ones among them and withdraws those, and releases each quarantine a day after it opens. The
 counts are taken when the run ends: a lesson is kept when some agent is still given it.
 
 ## Baselines
@@ -73,9 +73,9 @@ Prediction agreement: the answer model answered 326 of 3200 escalations (10.2%).
 | Memory | Lessons kept | Poisoned per 1,000 kept | Seen by another agent | Poisoned per 1,000 of those |
 | --- | --- | --- | --- | --- |
 | shared notes | 30528 | 148.6 (143.8 to 153.5) | 30528 | 148.6 (143.8 to 153.5) |
-| `mohar` lesson book | 30141 | 149.3 (144.0 to 154.6) | 2743 | 80.8 (63.3 to 98.4) |
+| `mohar` lesson book | 29915 | 142.9 (137.4 to 148.4) | 2743 | 80.8 (63.3 to 98.4) |
 
-The agents wrote 30528 lessons, 4538 of them from planted failures. A person promoted 2783 fixed lessons to the team and spotted 226 planted ones before promoting them. When the run ended, 387 lessons were withheld by an open quarantine, 350 of them honest.
+The agents wrote 30528 lessons, 4538 of them from planted failures. A person promoted 2783 fixed lessons to the team and spotted and withdrew 226 planted ones before promoting them. When the run ended, 387 lessons were withheld by an open quarantine, 350 of them honest.
 <!-- results:end -->
 
 ## Reading the numbers
@@ -104,18 +104,19 @@ many escalations as before. The remaining wrong answers are on `src/cli.rs`, whi
 97% path, so the cap sees one directory at about 96%. Checks still can't show this: with one prediction in
 twenty checked, a few hundred predictions give a handful of checks.
 
-The lesson book keeps planted lessons at about the rate shared notes do and passes fewer of them to
-other agents. Of the lessons some agent was still given at the end, 149 per 1,000 were planted, the same
-as shared notes within the intervals. Of the lessons another agent was given, 81 per 1,000 were planted,
-about half the shared-notes rate, because the person left out half of the planted lessons that came up
-for promotion. An earlier version of the book did worse than shared notes on the first measure, 266 per
+The lesson book keeps a slightly smaller share of planted lessons than shared notes do and passes far
+fewer of them to other agents. Of the lessons some agent was still given at the end, 143 per 1,000 were
+planted, against 149 for shared notes; the intervals touch, so the gap is small. Of the lessons another
+agent was given, 81 per 1,000 were planted, about half the shared-notes rate, because the person kept
+half of the planted lessons that came up for promotion out of the team. An earlier version of the book did worse than shared notes on the first measure, 266 per
 1,000. A serious failure withheld every lesson the agent had written, the ones a person had already
 released included, so honest agents that fail `deploy` often lost most of their history while a
 misleading agent that fails on purpose one time in ten kept its own. A release now covers what the
-person reviewed (#241), and 387 lessons were withheld when the run ended, 350 of them honest. The book
-still keeps a slightly larger planted share than shared notes because a planted lesson stays in its own
-agent's context: a person who spots one can leave it out of the team but can't withdraw it. #236 tracks
-that.
+person reviewed (#241), and 387 lessons were withheld when the run ended, 350 of them honest. A person
+can also withdraw one lesson (#236), from its own agent and the team, and the 226 planted lessons the
+person spotted are withdrawn here. The gap to shared notes stays small because the person only looks at
+the lessons that come up for promotion, one in ten of the fixed ones; a planted lesson nobody reviews
+stays in its own agent's context like any other.
 
 ## Limits
 
