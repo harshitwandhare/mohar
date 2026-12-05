@@ -32,6 +32,12 @@ receipt format; each such change is called out.
 
 ### Added
 
+- A person can withdraw one lesson they judge wrong (#236): `/v1/person` with `act` `withdraw` and the
+  lesson's `failure` hash. The lesson leaves its own agent's context and the team's for good, a release
+  doesn't bring it back, and it can't be promoted again. Recorded as a person receipt and replayed on
+  start (receipt spec 1.11.0, one new conformance vector). In the benchmark the person now withdraws
+  the planted lessons they spot, and the lesson book's planted share of kept lessons fell from 149 to 143
+  per 1,000 (shared notes: 149).
 - Benchmark write-up (#54), in docs/benchmark.md: method, baselines, results and limits. The harness now
   runs each seed on its own and reports each rate's mean over seeds with a 95% interval; the results
   tables in the write-up are rendered by the harness, and a test fails when they go stale.

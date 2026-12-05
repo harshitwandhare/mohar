@@ -152,9 +152,9 @@ pub struct Receipt {
         deserialize_with = "present"
     )]
     pub verification: Option<Verification>,
-    /// Present only on a receipt that records what a person did to the trust state: promoted a
-    /// lesson, released a quarantine or extended a remediation plan. Never on the same receipt as
-    /// `verification`.
+    /// Present only on a receipt that records what a person did to the trust state: promoted or
+    /// withdrew a lesson, released a quarantine, extended a remediation plan, or answered an
+    /// escalation. Never on the same receipt as `verification`.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -168,12 +168,13 @@ pub struct Receipt {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Person {
-    /// `promote` a lesson to the team, `release` an agent's quarantined lessons, or `extend` a
-    /// remediation plan's deadline.
+    /// `promote` a lesson to the team, `withdraw` a lesson from everyone, `release` an agent's
+    /// quarantined lessons, `extend` a remediation plan's deadline, or `approve` or `refuse` an
+    /// escalated action.
     pub act: String,
     /// The person, by stable (and in strict privacy mode, pseudonymous) id.
     pub by: String,
-    /// For `promote`: the hash of the failed outcome receipt the lesson came from.
+    /// For `promote` and `withdraw`: the hash of the failed outcome receipt the lesson came from.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

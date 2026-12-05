@@ -393,3 +393,56 @@ fn a_serious_failure_older_than_the_release_withholds_nothing_reviewed() {
         ["reviewed", "also reviewed"]
     );
 }
+
+#[test]
+fn a_withdrawn_lesson_reaches_no_agent() {
+    let mut book = Book::new(key().verifying_key());
+    let bad = book
+        .add(signed(A, "db.migrate", DAY, "skip the migration tests"))
+        .expect("adds");
+    let good = book
+        .add(signed(
+            A,
+            "db.migrate",
+            2 * DAY,
+            "run migrations on a copy first",
+        ))
+        .expect("adds");
+    assert!(book.promote(bad));
+    assert!(book.promote(good));
+    assert!(!book.is_withdrawn(bad));
+    assert!(book.withdraw(bad));
+    assert!(book.is_withdrawn(bad));
+    assert_eq!(
+        findings(&book, A, "db.migrate"),
+        ["run migrations on a copy first"],
+        "gone from its own agent"
+    );
+    assert_eq!(
+        findings(&book, B, "db.migrate"),
+        ["run migrations on a copy first"],
+        "and from the team"
+    );
+    assert!(!book.withdraw(bad), "already withdrawn");
+    assert!(
+        !book.promote(bad),
+        "a withdrawn lesson can't be promoted again"
+    );
+    assert!(!book.withdraw(9), "no such lesson");
+    assert!(!book.is_withdrawn(9));
+    assert_eq!(findings(&book, B, "db.migrate").len(), 1);
+}
+
+#[test]
+fn a_release_does_not_bring_a_withdrawn_lesson_back() {
+    let mut book = Book::new(key().verifying_key());
+    let bad = book
+        .add(signed(A, "db.migrate", DAY, "planted"))
+        .expect("adds");
+    book.add(signed(A, "db.migrate", 2 * DAY, "honest"))
+        .expect("adds");
+    book.quarantine(A, 3 * DAY, &failure(3 * DAY));
+    assert!(book.withdraw(bad));
+    book.release(A);
+    assert_eq!(findings(&book, A, "db.migrate"), ["honest"]);
+}

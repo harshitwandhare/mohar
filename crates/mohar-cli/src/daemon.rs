@@ -729,10 +729,11 @@ fn person(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
     };
     let agent = inner.log.pseudonym(&req.agent);
     let (capability, lesson, until) = match (req.act.as_str(), req.lesson, req.until) {
-        ("promote", Some(lesson), None) => {
+        ("promote" | "withdraw", Some(lesson), None) => {
             let found = inner
                 .lessons
                 .by_failure(&lesson)
+                .filter(|id| !inner.lessons.is_withdrawn(*id))
                 .and_then(|id| inner.lessons.get(id))
                 .filter(|l| l.agent == agent)
                 .map(|l| l.capability.clone());
@@ -743,7 +744,7 @@ fn person(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
                 _ => {
                     return (
                         409,
-                        json!({"error": "that agent has no lesson from that failure"}),
+                        json!({"error": "that agent has no lesson from that failure, or it was withdrawn"}),
                     );
                 }
             }
@@ -783,7 +784,7 @@ fn person(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
         }
         _ => {
             return bad(
-                "act must be promote (with lesson), release (no capability) or extend (with capability and until)",
+                "act must be promote or withdraw (with lesson), release (no capability) or extend (with capability and until)",
             );
         }
     };
@@ -1345,13 +1346,19 @@ fn apply_person(ledger: &mut Ledger, book: &mut Book, r: &Receipt) -> bool {
     }
     let (agent, capability) = (&r.agent.id, &r.action.capability);
     match (p.act.as_str(), &p.lesson, p.until) {
-        ("promote", Some(lesson), None) => book
+        (act @ ("promote" | "withdraw"), Some(lesson), None) => book
             .by_failure(lesson)
             .filter(|id| {
                 book.get(*id)
                     .is_some_and(|l| &l.agent == agent && &l.capability == capability)
             })
-            .is_some_and(|id| book.promote(id)),
+            .is_some_and(|id| {
+                if act == "promote" {
+                    book.promote(id)
+                } else {
+                    book.withdraw(id)
+                }
+            }),
         ("release", None, None) if capability.is_empty() => {
             book.release(agent);
             true
@@ -2475,6 +2482,10 @@ mod tests {
             person_receipt("cap", "promote", Some("f"), later),
             person_receipt("cap", "promote", Some("g"), None),
             person_receipt("other", "promote", Some("f"), None),
+            person_receipt("cap", "withdraw", None, None),
+            person_receipt("cap", "withdraw", Some("f"), later),
+            person_receipt("cap", "withdraw", Some("g"), None),
+            person_receipt("other", "withdraw", Some("f"), None),
             person_receipt("cap", "forgive", None, None),
         ]);
         for r in &wrong {
@@ -2500,6 +2511,24 @@ mod tests {
         assert_eq!(ledger.plan("a", "cap").map(|p| p.deadline), later);
         assert!(apply_person(&mut ledger, &mut book, &promote));
         assert_eq!(book.for_context("b", "cap").len(), 1);
+        let withdraw = person_receipt("cap", "withdraw", Some("f"), None);
+        let mut theirs = withdraw.clone();
+        theirs.agent.id = "b".into();
+        assert!(
+            !apply_person(&mut ledger, &mut book, &theirs),
+            "another agent's lesson"
+        );
+        assert!(apply_person(&mut ledger, &mut book, &withdraw));
+        assert!(book.for_context("a", "cap").is_empty());
+        assert!(book.for_context("b", "cap").is_empty());
+        assert!(
+            !apply_person(&mut ledger, &mut book, &withdraw),
+            "already withdrawn"
+        );
+        assert!(
+            !apply_person(&mut ledger, &mut book, &promote),
+            "withdrawn for good"
+        );
         let mut plain = release.clone();
         plain.person = None;
         assert!(

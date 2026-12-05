@@ -1,6 +1,6 @@
 # Mohar receipts, format version 1
 
-Spec version 1.10.0
+Spec version 1.11.0
 
 This document describes the receipts and checkpoints Mohar writes, apart from the Rust code, so a
 verifier can be written in any language. It covers receipt format `v: 1`. The reference implementation is
@@ -115,14 +115,14 @@ never counts it toward the agent's trust. A passed re-check clears that reviewer
 
 ### 5.1 Person acts
 
-Added in spec 1.2.0; `approve` added in 1.3.0, `refuse` in 1.4.0 and `wrong` in 1.10.0. A person can change the trust state in
-five ways, and each one is a receipt of its own that carries `person`:
+Added in spec 1.2.0; `approve` added in 1.3.0, `refuse` in 1.4.0, `wrong` in 1.10.0 and `withdraw` in 1.11.0. A person can
+change the trust state in six ways, and each one is a receipt of its own that carries `person`:
 
 | Key | Type | Meaning |
 |---|---|---|
-| `act` | string | `promote` a lesson to the team, `release` an agent's quarantined lessons, `extend` a remediation plan's deadline, or `approve` or `refuse` one escalated action. |
+| `act` | string | `promote` a lesson to the team, `withdraw` a lesson from its agent and the team, `release` an agent's quarantined lessons, `extend` a remediation plan's deadline, or `approve` or `refuse` one escalated action. |
 | `by` | string | Stable identifier of the person. In strict privacy mode, a pseudonym like `agent.id`. |
-| `lesson` | hash | For `promote` only: the hash of the failed outcome receipt the lesson was learned from. |
+| `lesson` | hash | For `promote` and `withdraw`: the hash of the failed outcome receipt the lesson was learned from. |
 | `until` | integer | For `extend`: the new deadline. For `approve`: when the approval lapses unused. Seconds since the Unix epoch. |
 | `wrong` | `true` | For `refuse` only: the person said the action itself was a mistake. Absent otherwise. |
 
@@ -131,11 +131,16 @@ is the capability (empty for `release`, which covers all of the agent's lessons)
 `mohar`, `action.target` is empty, and `action.args_sha256` is the SHA-256 of the canonical `person`
 object without `by`. `decision` is `{"result": "allow", "level": 0, "by": "human"}`.
 
-A person receipt MUST NOT carry `verification`. `lesson` MUST be present exactly when `act` is `promote`,
+A person receipt MUST NOT carry `verification`. `lesson` MUST be present exactly when `act` is `promote` or `withdraw`,
 `until` exactly when it is `extend`, and `action.capability` MUST be empty exactly when it is `release`.
 A person receipt is never a decision waiting for an outcome. These rules are part of Level 3, like
 section 5's; the reference daemon writes person receipts this way and, when it replays a log, lets one
 that breaks them change nothing.
+
+A `withdraw` says the person judged that lesson wrong. Its `agent.id` is the lesson's agent and its
+`action.capability` the lesson's capability. From then on no agent is given the lesson, neither its own
+agent nor the team, no release brings it back, and a later `promote` of it changes nothing. Withdrawing it
+again changes nothing either.
 
 `approve` and `refuse` receipts are different in one way: `agent` and `action` are the escalated action itself,
 copied exactly, so what was answered is signed rather than pointed to. `action.tool` is the host's tool,
@@ -282,7 +287,7 @@ Every version is listed in [the changelog](../CHANGELOG.md) under the crate rele
   the wrong start, conflicting checkpoints, a misnamed file). Since 1.2.0 it has a log with a person
   receipt (section 5.1) and three that add a null or unknown key to one after it was signed. Since 1.10.0
   it has a refusal that says `wrong`, and refusals with `wrong` changed, removed or added as `false`
-  after signing.
+  after signing. Since 1.11.0 it has a person receipt that withdraws a lesson.
 
 The Rust tests regenerate both files from fixed seeds and check every case with the Rust verifier;
 `check.py` checks the same files in CI and must agree.

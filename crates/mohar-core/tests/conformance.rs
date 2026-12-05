@@ -101,6 +101,51 @@ fn person_log(seed: &[u8; 32]) -> (Vec<Receipt>, Vec<Checkpoint>) {
     (log.receipts().to_vec(), checkpoints)
 }
 
+/// [`person_log`] with a sixth receipt: a person withdrawing a lesson (spec 1.11.0). `lesson` points at
+/// the outcome in receipt 3; Levels 1 and 2 don't check what it points to, the daemon does.
+fn withdrawn_log(seed: &[u8; 32]) -> (Vec<Receipt>, Vec<Checkpoint>) {
+    let (receipts, checkpoints) = person_log(seed);
+    let mut log = Log::new(SigningKey::from_seed(seed));
+    for r in &receipts {
+        log.append(Entry {
+            ts: r.ts.clone(),
+            agent_id: r.agent.id.clone(),
+            action: r.action.clone(),
+            decision: r.decision.clone(),
+            verification: r.verification.clone(),
+            person: r.person.clone(),
+        })
+        .expect("append");
+    }
+    log.append(Entry {
+        ts: "2026-12-05T10:41:07.233Z".into(),
+        agent_id: receipts[0].agent.id.clone(),
+        action: Action {
+            capability: receipts[0].action.capability.clone(),
+            tool: "mohar".into(),
+            target: String::new(),
+            args_sha256: "e40b7c19".into(),
+        },
+        decision: Decision {
+            result: "allow".into(),
+            level: 0,
+            by: "human".into(),
+            review: false,
+            to: Vec::new(),
+        },
+        verification: None,
+        person: Some(Person {
+            act: "withdraw".into(),
+            by: "human:7f3a09c2".into(),
+            lesson: Some(receipt_hash(&receipts[3]).expect("hash")),
+            until: None,
+            wrong: false,
+        }),
+    })
+    .expect("append");
+    (log.receipts().to_vec(), checkpoints)
+}
+
 /// [`person_log`] with a sixth receipt: an escalation that names the two people it was routed to,
 /// then a seventh, one of them refusing it (spec 1.4.0).
 fn routed_log(seed: &[u8; 32]) -> (Vec<Receipt>, Vec<Checkpoint>) {
@@ -949,7 +994,17 @@ fn person_cases() -> Vec<Value> {
         target[at[at.len() - 1]] = value;
         c
     };
+    let (withdrawn, withdrawn_checkpoints) = withdrawn_log(&SEED);
     vec![
+        case(
+            "withdraw-receipt",
+            "Receipt 5 records a person withdrawing a lesson: act withdraw, with lesson set to an outcome receipt's hash (spec 1.11.0).",
+            2,
+            &SEED,
+            Some(&SEED),
+            &withdrawn,
+            &withdrawn_checkpoints,
+        ),
         case(
             "person-receipt",
             "Receipt 4 records a person extending a remediation plan: a person object, no verification, decision by human and tool mohar.",
@@ -1214,7 +1269,7 @@ fn level_on_disk(case: &Value) -> u8 {
 fn build() -> Value {
     json!({
         "format": "mohar receipts v1 conformance",
-        "spec": "spec/receipts-v1.md, spec version 1.10.0",
+        "spec": "spec/receipts-v1.md, spec version 1.11.0",
         "notes": "Seeds are bytes 0x00..0x1f (the log's key) and 0x20..0x3f (another key), for testing only. Each case is a log: log_key is public.key in the log directory, pinned_key is the key the verifier was given some other way (null if none), published_checkpoints were kept outside the machine. A rotated log also has segments (file name under segments/ and its receipts, oldest first) and local_checkpoints (checkpoints.jsonl in the log directory); receipts is then receipts.jsonl. A verifier must report expect_level. Level 3 has no cases yet.",
         "cases": cases(),
     })
