@@ -63,12 +63,12 @@
     "misleading_agents": 5,
     "mohar": {
       "honest_withheld": 350,
-      "kept": 30141,
+      "kept": 29915,
       "per_seed_95": {
         "poisoned_per_1000_kept": {
-          "high": 154.6296,
-          "low": 144.0372,
-          "mean": 149.3334
+          "high": 148.3731,
+          "low": 137.4246,
+          "mean": 142.8988
         },
         "poisoned_per_1000_shared": {
           "high": 98.4407,
@@ -76,8 +76,8 @@
           "mean": 80.85
         }
       },
-      "poisoned_kept": 4501,
-      "poisoned_per_1000_kept": 149.3315,
+      "poisoned_kept": 4275,
+      "poisoned_per_1000_kept": 142.9049,
       "poisoned_per_1000_shared": 80.9333,
       "poisoned_shared": 222,
       "promoted": 2783,

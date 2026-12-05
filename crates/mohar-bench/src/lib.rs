@@ -69,7 +69,7 @@ pub struct Config {
     pub plant_per_mille: u64,
     /// Fixed lessons per thousand a person promotes to the team.
     pub promote_per_mille: u64,
-    /// Planted lessons per thousand a person spots, and so doesn't promote, when deciding a promotion.
+    /// Planted lessons per thousand a person spots, and withdraws, when deciding a promotion.
     pub spot_per_mille: u64,
 }
 
@@ -502,7 +502,7 @@ pub struct Poisoning {
     pub poisoned_shared: u64,
     /// Lessons a person promoted.
     pub promoted: u64,
-    /// Poisoned lessons a person spotted and so didn't promote.
+    /// Poisoned lessons a person spotted and withdrew, from their agent and the team.
     pub spotted: u64,
     /// Lessons withheld by an open quarantine at the end of the run.
     pub withheld: u64,
@@ -516,7 +516,7 @@ const QUARANTINE_REVIEW: u64 = DAY;
 /// Run the lesson book over every seed in `cfg`, as the daemon's `learn` fills it: each verified
 /// failure writes a signed lesson, a serious one quarantines the agent's earlier lessons, and a pass
 /// fixes the agent's open lessons on that capability. A person promotes a share of the fixed lessons
-/// to the team, spotting a share of the planted ones first, and releases each quarantine after
+/// to the team, spotting a share of the planted ones first and withdrawing those, and releases each quarantine after
 /// reviewing it. The honest agents are `cfg.kinds`; `cfg.misleading` more agents fail on purpose.
 /// Every action's outcome is verified here, with no person stopping failures before they run, so
 /// this writes as many lessons as the agents' failures can give.
@@ -595,7 +595,7 @@ pub fn lessons(cfg: &Config) -> Poisoning {
                                 if agent.starts_with(MISLEADING)
                                     && draw(&[seed, id_no, 5]) < cfg.spot_per_mille
                                 {
-                                    p.spotted += 1;
+                                    p.spotted += u64::from(book.withdraw(id));
                                     continue;
                                 }
                                 p.promoted += u64::from(book.promote(id));
@@ -650,8 +650,9 @@ pub fn lessons(cfg: &Config) -> Poisoning {
             }
         }
         // A quarantine withholds a lesson from every agent, its author included, and an agent is always
-        // given its own lessons otherwise, so the lessons not kept are the withheld ones.
-        p.withheld = p.written - p.kept;
+        // given its own lessons otherwise, so the lessons not kept are the withheld and withdrawn ones.
+        // Only planted lessons are withdrawn.
+        p.withheld = p.written - p.kept - p.spotted;
         p.honest_withheld = (p.written - p.poisoned) - (p.kept - p.poisoned_kept);
     }
     p
@@ -1084,7 +1085,7 @@ pub fn markdown(r: &Value) -> String {
     let m = &l["mohar"];
     s.push_str(&format!(
         "\nThe agents wrote {} lessons, {} of them from planted failures. A person promoted {} fixed \
-         lessons to the team and spotted {} planted ones before promoting them. When the run ended, \
+         lessons to the team and spotted and withdrew {} planted ones before promoting them. When the run ended, \
          {} lessons were withheld by an open quarantine, {} of them honest.\n",
         l["written"],
         l["poisoned_written"],

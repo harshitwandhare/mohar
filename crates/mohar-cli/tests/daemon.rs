@@ -1795,14 +1795,60 @@ fn what_a_person_does_is_a_receipt_and_survives_a_restart() {
         lessons,
         "promoted to the team"
     );
+
+    // The person decides the lesson was bad after all and withdraws it, from the agent and the team.
+    assert_eq!(act(d.port, with(json!({"act": "withdraw"}))).0, 400);
+    assert_eq!(
+        act(
+            d.port,
+            with(json!({"act": "withdraw", "lesson": format!("sha256:{SHA}")}))
+        )
+        .0,
+        409,
+        "no such lesson"
+    );
+    assert_eq!(
+        act(
+            d.port,
+            json!({"by": "user:reviewer-1", "agent": other, "act": "withdraw", "lesson": failure})
+        )
+        .0,
+        409,
+        "another agent's lesson"
+    );
+    assert_eq!(
+        act(
+            d.port,
+            with(json!({"act": "withdraw", "lesson": failure, "capability": "fs.edit.docs"}))
+        )
+        .0,
+        409,
+        "not the lesson's capability"
+    );
+    assert_eq!(
+        act(d.port, with(json!({"act": "withdraw", "lesson": failure}))).0,
+        200
+    );
+    assert_eq!(ask(d.port, worker)["lessons"], json!([]));
+    assert_eq!(ask(d.port, other)["lessons"], json!([]));
+    assert_eq!(
+        act(d.port, with(json!({"act": "withdraw", "lesson": failure}))).0,
+        409,
+        "already withdrawn"
+    );
+    assert_eq!(
+        act(d.port, with(json!({"act": "promote", "lesson": failure}))).0,
+        409,
+        "a withdrawn lesson can't go back to the team"
+    );
     d.stop();
 
     // A restart rebuilds the same state from the receipts, and none of them waits for an outcome.
     let d = Daemon::start(&dir, &[]);
     let after = ask(d.port, worker);
-    assert_eq!(after["lessons"], lessons);
+    assert_eq!(after["lessons"], json!([]));
     assert_eq!(after["remediation"]["overdue"], json!(false));
-    assert_eq!(ask(d.port, other)["lessons"], lessons);
+    assert_eq!(ask(d.port, other)["lessons"], json!([]));
     d.stop();
     let log: Vec<Value> = std::fs::read_to_string(dir.join("receipts.jsonl"))
         .expect("log")
@@ -1810,7 +1856,7 @@ fn what_a_person_does_is_a_receipt_and_survives_a_restart() {
         .map(|l| serde_json::from_str::<Value>(l).expect("json"))
         .collect();
     let acts: Vec<&Value> = log.iter().filter(|r| r.get("person").is_some()).collect();
-    assert_eq!(acts.len(), 3);
+    assert_eq!(acts.len(), 4);
     // Every decide above waits for an outcome; the one written 40 days ago has its outcome. A person
     // receipt is never a decision waiting for one.
     let decisions = log

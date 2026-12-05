@@ -190,7 +190,8 @@ from the log on start.
 
 `/v1/person` records what a person did as a signed receipt (receipt spec section 5.1) and applies it:
 `promote` with `lesson` (the `failure` hash from a lesson) shares that lesson with every agent on its
-capability; `release` lets an agent's quarantined lessons through again; `extend` with `capability` and
+capability; `withdraw` with `lesson` takes a lesson the person judged wrong away from its agent and the
+team for good; `release` lets an agent's quarantined lessons through again; `extend` with `capability` and
 `until` (seconds since the epoch) moves a remediation plan's deadline later. An act that would change
 nothing, such as releasing an agent with no quarantine or moving a deadline earlier, gets a 409 and writes
 nothing. The daemon replays these receipts on start, so they survive a restart. `by` is recorded as
