@@ -599,3 +599,24 @@ test('the 3D seal stops drawing while scrolled away and starts again when it is 
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect.poll(() => page.evaluate(() => window.__draws), { timeout: 5000 }).toBeGreaterThan(away);
 });
+
+// Checklist item 7: the scroll reveal is only for people who allow motion and run scripts. Without
+// scripts, or with reduced motion, every revealed heading and paragraph is there at full strength and
+// in place on load, including the ones far below the first screen.
+for (const [name, options] of [
+  ['scripts off', { javaScriptEnabled: false }],
+  ['reduced motion', { reducedMotion: 'reduce' }],
+]) {
+  test(`with ${name} every revealed block is fully shown without scrolling`, async ({ browser }) => {
+    const context = await browser.newContext(options);
+    const page = await context.newPage();
+    await page.goto('http://localhost:4173/');
+    const blocks = await page.evaluate(() => [...document.querySelectorAll('.reveal > *')].map(e => {
+      const s = getComputedStyle(e);
+      return { tag: e.tagName, text: e.textContent.trim().slice(0, 40), opacity: s.opacity, transform: s.transform };
+    }));
+    expect(blocks.length).toBeGreaterThan(10);
+    expect(blocks.filter(b => b.opacity !== '1' || b.transform !== 'none')).toEqual([]);
+    await context.close();
+  });
+}
