@@ -14,6 +14,10 @@ receipt format; each such change is called out.
   only when a build sets `--cfg curve25519_dalek_backend="avx512"` or enables `avx512ifma` and
   `avx512vl` (for example `-C target-cpu=native` on an AVX-512 machine). Released binaries set neither.
   The move to the fixed 5.1.0 follows once it is two weeks old (#244).
+- serde_json 1.0.154 carries RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (#256). The
+  first two reach only code built with serde_json's `raw_value` feature, which Mohar doesn't enable; new
+  hook tests fail if anything turns it on. The third needs a map with `bool` keys read straight from
+  JSON text, and Mohar has none. The move to the fixed 1.0.157 follows once it is two weeks old (#257).
 
 ### Fixed
 
