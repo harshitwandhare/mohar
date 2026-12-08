@@ -475,6 +475,33 @@ mod tests {
         assert!(why.contains("could not read"), "{why}");
     }
 
+    /// serde_json's private RawValue key, the way RUSTSEC-2026-0649 and -0650 build their payloads.
+    fn raw_value_wrapped(text: &str) -> String {
+        let text = text.replace('\\', "\\u005c").replace('"', "\\u0022");
+        format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#)
+    }
+
+    // RUSTSEC-2026-0649 and -0650 only reach code built with serde_json's `raw_value` feature, and
+    // deny.toml ignores both on that ground until the bump in #257. These two tests fail if anything
+    // in the build turns the feature on.
+    #[test]
+    fn the_raw_value_key_is_an_ordinary_key_in_a_hook_payload() {
+        let smuggled = raw_value_wrapped(r#"{"hook_event_name":"PreToolUse","tool_input":{}}"#);
+        let parsed: Value = serde_json::from_str(&smuggled).expect("json");
+        assert!(parsed["$serde_json::private::RawValue"].is_string());
+        assert_eq!(claude_code(&closed_port(), &mut smuggled.as_bytes()), "");
+    }
+
+    #[test]
+    fn a_hook_payload_cannot_nest_past_the_depth_limit() {
+        let mut nested = "1".to_string();
+        for _ in 0..400 {
+            nested = raw_value_wrapped(&format!("{}{nested}{}", "[".repeat(120), "]".repeat(120)));
+        }
+        assert!(nested.len() as u64 <= MAX_STDIN, "{} bytes", nested.len());
+        assert_eq!(claude_code(&closed_port(), &mut nested.as_bytes()), "");
+    }
+
     #[test]
     fn a_tool_with_no_known_target_field_has_an_empty_target() {
         let (url, asked) = fake(200, r#"{"result": "allow"}"#);
