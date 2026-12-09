@@ -287,6 +287,7 @@ figcaption { color: var(--soft); font-size: var(--s-small); margin-top: 10px; }
 .fit-state { font-size: var(--s-small); font-weight: 500; letter-spacing: 0; color: var(--soft); }
 .fit-tile.ships { background: var(--ink); color: var(--ground); }
 .fit-tile.ships .fit-state { color: var(--ground); }
+.fit-tile.next .fit-state { color: var(--ok); }
 @media (max-width: 900px) { .fit-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fit-tile { min-height: 96px; } }
 
 /* Closing row: the accent tile flanked by a photograph and a field, cropped by the page edges. */

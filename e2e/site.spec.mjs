@@ -484,7 +484,21 @@ test('the integrations board shows which one ships and which are planned', async
   await expect(shipped).toHaveCount(1);
   await expect(shipped).toContainText('Claude Code hooks');
   await expect(shipped.locator('.fit-state')).toHaveText('Ships today');
-  await expect(page.locator('.fit-tile:not(.ships) .fit-state')).toHaveText(Array(7).fill('Planned'));
+  const next = page.locator('.fit-tile.next');
+  await expect(next.locator('.fit-state')).toHaveText(['On main, next release']);
+  await expect(page.locator('.fit-tile:not(.ships):not(.next) .fit-state')).toHaveText(Array(6).fill('Planned'));
+  // "Next release" stays true only while the changelog's Unreleased section names the work. After a
+  // release it moves under a version, this fails, and the tile has to say it ships.
+  const changelog = readFileSync('CHANGELOG.md', 'utf8');
+  const unreleased = changelog.slice(changelog.indexOf('## [Unreleased]'), changelog.search(/^## \[\d/m));
+  for (const term of await next.evaluateAll(els => els.map(el => el.dataset.changelog))) {
+    expect(term, 'each next-release tile names what to look for').toBeTruthy();
+    expect(unreleased, `"${term}" is in the Unreleased section`).toContain(term);
+  }
+  const ok = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ok').trim());
+  const nextColor = await next.locator('.fit-state').evaluate(el => getComputedStyle(el).color);
+  expect(nextColor, 'the next-release state is marked in the ok colour').toBe(
+    `rgb(${[1, 3, 5].map(i => parseInt(ok.slice(i, i + 2), 16)).join(', ')})`);
   const [ground, shippedGround] = await Promise.all([
     tiles.nth(1).evaluate(el => getComputedStyle(el).backgroundColor),
     shipped.evaluate(el => getComputedStyle(el).backgroundColor),
