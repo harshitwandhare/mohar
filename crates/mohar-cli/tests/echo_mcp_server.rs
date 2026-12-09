@@ -1,12 +1,18 @@
-//! A tiny stdio MCP server for trying `mohar mcp-proxy` and for its tests. It has one tool, `echo`,
+//! A tiny stdio MCP server that tests/mcp.rs puts behind `mohar mcp-proxy`. It has one tool, `echo`,
 //! which returns its `text` argument. If MOHAR_ECHO_LOG names a file, every message received is
 //! appended to it, so a test can see exactly what reached the server.
+//!
+//! Cargo runs every test target, this one included, so it serves only when MOHAR_ECHO_SERVER is set
+//! and otherwise exits at once.
 
 use std::io::{BufRead, Write};
 
 use serde_json::{Value, json};
 
 fn main() {
+    if std::env::var_os("MOHAR_ECHO_SERVER").is_none() {
+        return;
+    }
     let log = std::env::var_os("MOHAR_ECHO_LOG");
     let stdin = std::io::stdin();
     let mut out = std::io::stdout();

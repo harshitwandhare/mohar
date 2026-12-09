@@ -2,23 +2,31 @@
 #![allow(clippy::expect_used)]
 
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_mohar");
 
-/// The example server. `cargo test` builds examples next to the binaries' directory.
+/// The echo server, a test target built beside this one as `echo_mcp_server-<hash>` (the newest, if an
+/// older build is still there). Cargo gives test targets no path variable, so it is looked up.
 fn echo_server() -> PathBuf {
-    let dir = Path::new(BIN).parent().expect("bin dir").join("examples");
-    let path = dir.join(format!("echo_mcp_server{}", std::env::consts::EXE_SUFFIX));
-    assert!(
-        path.exists(),
-        "{} is missing; run the whole `cargo test`, which builds examples",
-        path.display()
-    );
-    path
+    let me = std::env::current_exe().expect("own path");
+    let deps = me.parent().expect("deps dir");
+    let suffix = std::env::consts::EXE_SUFFIX;
+    std::fs::read_dir(deps)
+        .expect("read deps")
+        .filter_map(Result::ok)
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.strip_prefix("echo_mcp_server-")
+                .and_then(|rest| rest.strip_suffix(suffix))
+                .is_some_and(|hash| hash.bytes().all(|b| b.is_ascii_alphanumeric()))
+        })
+        .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())
+        .map(|e| e.path())
+        .expect("echo_mcp_server is built by `cargo test --tests`")
 }
 
 #[test]
@@ -65,6 +73,7 @@ fn allowed_calls_reach_the_server_and_refused_ones_never_do() {
         .args(["mcp-proxy", "--server", "echo", "--agent", "agent:test"])
         .args(["--daemon", &format!("http://127.0.0.1:{port}"), "--"])
         .arg(echo_server())
+        .env("MOHAR_ECHO_SERVER", "1")
         .env("MOHAR_ECHO_LOG", &seen)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

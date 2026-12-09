@@ -526,5 +526,3 @@ input is closed, and the proxy exits with the server's status once its output en
 Not done yet: servers reached over Streamable HTTP (#55), asking a person through MCP elicitation, and
 passing lessons to the model. On Windows, give a server that is a `.cmd` script by its full name
 (`npx.cmd`).
-
-To try it, `cargo build --examples` builds a one-tool server, `echo_mcp_server`.
