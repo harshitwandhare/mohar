@@ -21,3 +21,10 @@ serde = { version = "1.0", features = ["derive"] }
 serde_jcs = "0.2"
 serde_json = "1.0"
 sha2 = "0.11"
+
+# A tiny stdio MCP server that tests/mcp.rs starts behind `mohar mcp-proxy`. A test target without the
+# test harness, so `cargo test --tests` (and the coverage job) builds it; run by cargo on its own it
+# does nothing.
+[[test]]
+name = "echo_mcp_server"
+harness = false

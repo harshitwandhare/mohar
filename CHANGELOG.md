@@ -36,6 +36,11 @@ receipt format; each such change is called out.
 
 ### Added
 
+- `mohar mcp-proxy --server <name> -- <command>` puts the daemon in front of a stdio MCP server (#260).
+  Each `tools/call` is decided first, as `mcp__<name>__<tool>`, and only an allowed call reaches the
+  server. The proxy answers the rest itself with a tool error that gives the reason. Lines it can't
+  read and JSON-RPC batches are never forwarded. The server's answer is recorded as a `host` outcome.
+  HTTP servers come later (#55).
 - A person can withdraw one lesson they judge wrong (#236): `/v1/person` with `act` `withdraw` and the
   lesson's `failure` hash. The lesson leaves its own agent's context and the team's for good, a release
   doesn't bring it back, and it can't be promoted again. Recorded as a person receipt and replayed on

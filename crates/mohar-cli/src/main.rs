@@ -5,6 +5,7 @@ mod answer;
 mod daemon;
 mod hook;
 mod load;
+mod mcp;
 mod prediction;
 mod publish;
 mod recheck;
@@ -109,6 +110,22 @@ enum Command {
         /// The daemon to ask.
         #[arg(long, default_value = "http://127.0.0.1:7878")]
         daemon: String,
+    },
+    /// Start a stdio MCP server and sit between it and the MCP client, asking the daemon before
+    /// every tool call.
+    McpProxy {
+        /// The server's name. Its tools reach the daemon as mcp__<server>__<tool>.
+        #[arg(long)]
+        server: String,
+        /// The agent id decisions are recorded under.
+        #[arg(long, default_value = "agent:mcp")]
+        agent: String,
+        /// The daemon to ask.
+        #[arg(long, default_value = "http://127.0.0.1:7878")]
+        daemon: String,
+        /// The server command and its arguments, after `--`.
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
     },
     /// Show an escalated action and the agent's record, then approve it as a person it was routed to.
     Approve {
@@ -245,6 +262,14 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             daemon,
         } => {
             print!("{}", hook::claude_code(&daemon, &mut std::io::stdin()));
+        }
+        Command::McpProxy {
+            server,
+            agent,
+            daemon,
+            command,
+        } => {
+            return mcp::run(&daemon, &server, &agent, &command);
         }
         Command::Approve {
             seq,

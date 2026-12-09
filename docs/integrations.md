@@ -91,7 +91,7 @@ don't. That covers agents with no usable hook after the fact: their work can't m
 
 | Protocol | Seam | Plan |
 |---|---|---|
-| **MCP** | A proxy that sits between the agent and its MCP servers and sees every tool call. | `mohar mcp-proxy`: decide, record, then forward or refuse. Works with any MCP client. |
+| **MCP** | A proxy that sits between the agent and its MCP servers and sees every tool call. | `mohar mcp-proxy` ships for stdio servers: decide, then forward or refuse, then record (see the CLI reference). Streamable HTTP servers are next (#55). Works with any MCP client. |
 | **A2A** | Extensions plus client and executor interceptors. A2A 1.0 leaves the meaning of an authorization decision open (section 7.6.4). | Carry the delegation chain and the decision receipt as an A2A extension; contribute test vectors for signed AgentCards (A2A #2122). |
 
 ## Governance platforms
