@@ -1486,6 +1486,11 @@ receipt format; each such change is called out.</p>
 </ul>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>mohar mcp-proxy --server &lt;name&gt; -- &lt;command&gt;</code> puts the daemon in front of a stdio MCP server (#260).
+  Each <code>tools/call</code> is decided first, as <code>mcp__&lt;name&gt;__&lt;tool&gt;</code>, and only an allowed call reaches the
+  server. The proxy answers the rest itself with a tool error that gives the reason. Lines it can't
+  read and JSON-RPC batches are never forwarded. The server's answer is recorded as a <code>host</code> outcome.
+  HTTP servers come later (#55).</li>
 <li>A person can withdraw one lesson they judge wrong (#236): <code>/v1/person</code> with <code>act</code> <code>withdraw</code> and the
   lesson's <code>failure</code> hash. The lesson leaves its own agent's context and the team's for good, a release
   doesn't bring it back, and it can't be promoted again. Recorded as a person receipt and replayed on

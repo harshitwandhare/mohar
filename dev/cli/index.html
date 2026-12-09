@@ -589,6 +589,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#mohar-mcp-proxy-server-name-agent-id-daemon-url-command-args" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mohar mcp-proxy --server &lt;name&gt; [--agent &lt;id&gt;] [--daemon &lt;url&gt;] -- &lt;command&gt; [args...]
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1358,6 +1369,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#mohar-mcp-proxy-server-name-agent-id-daemon-url-command-args" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mohar mcp-proxy --server &lt;name&gt; [--agent &lt;id&gt;] [--daemon &lt;url&gt;] -- &lt;command&gt; [args...]
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1821,6 +1843,33 @@ ever talks to a loopback address. <code>PostToolUse</code> is recorded as a <cod
 Subagents are identified as <code>agent:claude-code/&lt;agent_type&gt;</code>, the main agent as <code>agent:claude-code/main</code>.
 On <code>Stop</code> and <code>SubagentStop</code> it asks the daemon to verify the session's task, and reports the result on
 stderr.</p>
+<h2 id="mohar-mcp-proxy-server-name-agent-id-daemon-url-command-args"><code>mohar mcp-proxy --server &lt;name&gt; [--agent &lt;id&gt;] [--daemon &lt;url&gt;] -- &lt;command&gt; [args...]</code><a class="headerlink" href="#mohar-mcp-proxy-server-name-agent-id-daemon-url-command-args" title="Permanent link">&para;</a></h2>
+<p>Puts the daemon in front of a stdio MCP server. Configure the MCP client to start this command where it
+used to start the server. The proxy starts the server as its child and carries messages both ways.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"mcpServers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"files"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mohar"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"mcp-proxy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--server"</span><span class="p">,</span><span class="w"> </span><span class="s2">"files"</span><span class="p">,</span><span class="w"> </span><span class="s2">"--"</span><span class="p">,</span><span class="w"> </span><span class="s2">"npx"</span><span class="p">,</span><span class="w"> </span><span class="s2">"-y"</span><span class="p">,</span><span class="w"> </span><span class="s2">"some-files-server"</span><span class="p">]}}}</span>
+</code></pre></div>
+<p>Every <code>tools/call</code> goes to <code>/v1/decide</code> first. The tool reaches the daemon as <code>mcp__&lt;name&gt;__&lt;tool&gt;</code>, the
+name Claude Code gives MCP tools, so one policy file covers both. The target is the argument named
+<code>file_path</code>, <code>path</code>, <code>url</code>, <code>query</code> or <code>command</code>, if there is one. Only <code>allow</code> forwards the call.
+Anything else, including a daemon that is down or answers with an error, gets an answer from the proxy
+instead: a tool result with <code>isError: true</code> whose text says why, so the model can read it. An escalation
+is refused too, because the proxy has no way to ask a person. When the daemon named an approver, the
+text says who.</p>
+<p>The proxy forwards what it decided on: each message is parsed and written out again, so a line with a
+key given twice can't read as one method to the proxy and another to the server. A line it can't parse
+(<code>-32700</code>), a JSON-RPC batch (<code>-32600</code>), a message over 8 MiB, and a tool call with a repeated id still
+running are answered with a JSON-RPC error and never forwarded. A tool call with no id is dropped, since
+it can't be answered. Everything else passes unchanged: <code>initialize</code>, <code>tools/list</code>, notifications, the
+server's own requests and the client's answers to them. When the server answers a forwarded call, the
+proxy passes the answer on and then records a <code>host</code> outcome for it (evidence: the SHA-256 of the
+<code>result</code> or <code>error</code>).</p>
+<p>Agents are recorded as <code>agent:mcp</code> unless <code>--agent</code> says otherwise. Give the same id as the host's hook
+(<code>agent:claude-code/main</code>) to share one record. When the client closes the proxy's input, the server's
+input is closed, and the proxy exits with the server's status once its output ends.</p>
+<p>Not done yet: servers reached over Streamable HTTP (#55), asking a person through MCP elicitation, and
+passing lessons to the model. On Windows, give a server that is a <code>.cmd</code> script by its full name
+(<code>npx.cmd</code>).</p>
 
 
 
