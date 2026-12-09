@@ -62,18 +62,34 @@ fn pre_tool_use(daemon: &str, p: &Value) -> String {
     if let Some(task) = p["session_id"].as_str().filter(|t| !t.is_empty()) {
         req["task"] = json!(task);
     }
-    let answer = match post(daemon, "/v1/decide", &req) {
+    let (decision, why, answer) = decide(daemon, &req);
+    let mut out = decision_json(decision, &why);
+    if let Some(context) = lessons_context(&answer["lessons"]) {
+        out["hookSpecificOutput"]["additionalContext"] = json!(context);
+    }
+    out.to_string()
+}
+
+/// Ask the daemon about one action and read its answer: `allow`, `ask` (a person at the host
+/// decides) or `deny`, the reason to show, and the answer itself (null when there was none). Anything
+/// the daemon didn't clearly allow or escalate is a deny.
+pub(crate) fn decide(daemon: &str, req: &Value) -> (&'static str, String, Value) {
+    let answer = match post(daemon, "/v1/decide", req) {
         Ok((200, body)) => body,
         Ok((status, body)) => {
             let why = body["error"].as_str().unwrap_or("no reason given");
-            return deny(&format!(
-                "Mohar daemon refused the request ({status}: {why}); denying"
-            ));
+            return (
+                "deny",
+                format!("Mohar daemon refused the request ({status}: {why}); denying"),
+                Value::Null,
+            );
         }
         Err(e) => {
-            return deny(&format!(
-                "Mohar daemon unreachable at {daemon} ({e}); denying"
-            ));
+            return (
+                "deny",
+                format!("Mohar daemon unreachable at {daemon} ({e}); denying"),
+                Value::Null,
+            );
         }
     };
     let seq = answer["receipt_seq"].as_u64();
@@ -126,11 +142,7 @@ fn pre_tool_use(daemon: &str, p: &Value) -> String {
     } else {
         why
     };
-    let mut out = decision_json(decision, &why);
-    if let Some(context) = lessons_context(&answer["lessons"]) {
-        out["hookSpecificOutput"]["additionalContext"] = json!(context);
-    }
-    out.to_string()
+    (decision, why, answer)
 }
 
 /// The people an escalation was routed to, as text, or `None` when the daemon named nobody.
@@ -238,7 +250,7 @@ fn agent_id(p: &Value) -> String {
 }
 
 /// What the tool acts on, as the receipt's target.
-fn target(input: &Value) -> String {
+pub(crate) fn target(input: &Value) -> String {
     for key in [
         "file_path",
         "notebook_path",
@@ -256,7 +268,7 @@ fn target(input: &Value) -> String {
 }
 
 /// SHA-256 of the RFC 8785 form of a JSON value, so the same arguments always hash the same.
-fn sha256_jcs(v: &Value) -> String {
+pub(crate) fn sha256_jcs(v: &Value) -> String {
     let bytes = serde_jcs::to_vec(v).unwrap_or_default();
     Sha256::digest(&bytes)
         .iter()
@@ -316,14 +328,14 @@ fn post_waiting(
 
 #[cfg(test)]
 #[allow(clippy::expect_used)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::net::TcpListener;
     use std::sync::mpsc;
 
     /// A stand-in daemon on a free loopback port that gives every request the same answer and
     /// passes on what it was asked. Returns its URL and the requests' paths and bodies.
-    fn fake(status: u16, body: &str) -> (String, mpsc::Receiver<(String, Value)>) {
+    pub(crate) fn fake(status: u16, body: &str) -> (String, mpsc::Receiver<(String, Value)>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}", listener.local_addr().expect("addr"));
         let answer = format!(
@@ -385,7 +397,7 @@ mod tests {
     }
 
     /// A port nothing listens on.
-    fn closed_port() -> String {
+    pub(crate) fn closed_port() -> String {
         let l = TcpListener::bind("127.0.0.1:0").expect("bind");
         format!("http://{}", l.local_addr().expect("addr"))
     }

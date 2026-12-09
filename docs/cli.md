@@ -491,3 +491,40 @@ ever talks to a loopback address. `PostToolUse` is recorded as a `host` outcome 
 Subagents are identified as `agent:claude-code/<agent_type>`, the main agent as `agent:claude-code/main`.
 On `Stop` and `SubagentStop` it asks the daemon to verify the session's task, and reports the result on
 stderr.
+
+## `mohar mcp-proxy --server <name> [--agent <id>] [--daemon <url>] -- <command> [args...]`
+
+Puts the daemon in front of a stdio MCP server. Configure the MCP client to start this command where it
+used to start the server. The proxy starts the server as its child and carries messages both ways.
+
+```json
+{"mcpServers": {"files": {"command": "mohar",
+  "args": ["mcp-proxy", "--server", "files", "--", "npx", "-y", "some-files-server"]}}}
+```
+
+Every `tools/call` goes to `/v1/decide` first. The tool reaches the daemon as `mcp__<name>__<tool>`, the
+name Claude Code gives MCP tools, so one policy file covers both. The target is the argument named
+`file_path`, `path`, `url`, `query` or `command`, if there is one. Only `allow` forwards the call.
+Anything else, including a daemon that is down or answers with an error, gets an answer from the proxy
+instead: a tool result with `isError: true` whose text says why, so the model can read it. An escalation
+is refused too, because the proxy has no way to ask a person. When the daemon named an approver, the
+text says who.
+
+The proxy forwards what it decided on: each message is parsed and written out again, so a line with a
+key given twice can't read as one method to the proxy and another to the server. A line it can't parse
+(`-32700`), a JSON-RPC batch (`-32600`), a message over 8 MiB, and a tool call with a repeated id still
+running are answered with a JSON-RPC error and never forwarded. A tool call with no id is dropped, since
+it can't be answered. Everything else passes unchanged: `initialize`, `tools/list`, notifications, the
+server's own requests and the client's answers to them. When the server answers a forwarded call, the
+proxy passes the answer on and then records a `host` outcome for it (evidence: the SHA-256 of the
+`result` or `error`).
+
+Agents are recorded as `agent:mcp` unless `--agent` says otherwise. Give the same id as the host's hook
+(`agent:claude-code/main`) to share one record. When the client closes the proxy's input, the server's
+input is closed, and the proxy exits with the server's status once its output ends.
+
+Not done yet: servers reached over Streamable HTTP (#55), asking a person through MCP elicitation, and
+passing lessons to the model. On Windows, give a server that is a `.cmd` script by its full name
+(`npx.cmd`).
+
+To try it, `cargo build --examples` builds a one-tool server, `echo_mcp_server`.
