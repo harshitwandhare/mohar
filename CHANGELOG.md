@@ -9,6 +9,10 @@ receipt format; each such change is called out.
 
 ### Security
 
+- Two calls that differ only in a very large number no longer share an argument hash (#272). Canonical
+  JSON rounds integers past 2^53 - 1, so ids 9007199254740992 and 9007199254740993 hashed the same, and an
+  approval given for one let the same agent run the other. The Claude Code hook and `mohar mcp-proxy` now
+  deny a call with such a number in its arguments and say to send it as a string.
 - mohar-core now refuses to compile with curve25519-dalek's AVX-512 backend, which can compute wrong
   results under RUSTSEC-2026-0620 (#245). On the curve25519-dalek 5.0.0 we lock, that backend is used
   only when a build sets `--cfg curve25519_dalek_backend="avx512"` or enables `avx512ifma` and
