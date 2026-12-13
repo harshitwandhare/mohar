@@ -114,13 +114,22 @@ impl Proxy {
             ));
         }
         let args = &msg["params"]["arguments"];
+        let args_sha256 = match hook::args_sha256(args) {
+            Ok(hash) => hash,
+            Err(why) => {
+                return FromClient::Reply(refusal(
+                    id,
+                    &format!("Mohar {why}; the call was not made"),
+                ));
+            }
+        };
         let n = self.next.fetch_add(1, Ordering::Relaxed);
         let call = format!("{}-{n}", self.prefix);
         let req = json!({
             "agent": self.agent,
             "tool": format!("mcp__{}__{name}", self.server),
             "target": hook::target(args),
-            "args_sha256": hook::sha256_jcs(args),
+            "args_sha256": args_sha256,
             "call_id": call,
         });
         match hook::decide(&self.daemon, &req) {
@@ -155,7 +164,7 @@ impl Proxy {
             "call_id": call,
             "verifier": "host",
             "result": "unknown",
-            "evidence_sha256": hook::sha256_jcs(evidence),
+            "evidence_sha256": hook::evidence_sha256(evidence),
         });
         if let Err(e) = hook::post(&self.daemon, "/v1/outcome", &req) {
             eprintln!("mohar: could not record the outcome of {call}: {e}");
@@ -332,7 +341,7 @@ pub fn run(
 #[allow(clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::hook::tests::{closed_port, fake};
+    use crate::hook::tests::{INEXACT, closed_port, fake};
 
     fn call(id: Value, name: &str, args: Value) -> Vec<u8> {
         json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
@@ -369,7 +378,7 @@ mod tests {
         assert_eq!(req["agent"], "agent:test");
         assert_eq!(
             req["args_sha256"],
-            hook::sha256_jcs(&json!({"path": "notes/a.md"}))
+            hook::args_sha256(&json!({"path": "notes/a.md"})).expect("hash")
         );
         assert!(
             req["call_id"]
@@ -553,9 +562,25 @@ mod tests {
         assert_eq!(req["result"], "unknown");
         assert_eq!(
             req["evidence_sha256"],
-            hook::sha256_jcs(&json!({"content": []}))
+            hook::evidence_sha256(&json!({"content": []}))
         );
         proxy(&closed_port()).record("mcp-2", &json!({}));
+    }
+
+    #[test]
+    fn a_call_with_a_number_too_large_to_hash_exactly_is_never_forwarded() {
+        let (url, asked) = fake(200, r#"{"result": "allow", "receipt_seq": 3}"#);
+        let p = proxy(&url);
+        for n in INEXACT {
+            let args: Value = serde_json::from_str(&format!(r#"{{"id": {n}}}"#)).expect("json");
+            let r = reply_of(p.on_client(&call(json!(7), "delete_row", args)));
+            assert_eq!(r["id"], 7);
+            assert_eq!(r["result"]["isError"], true, "{n}");
+            let why = r["result"]["content"][0]["text"].as_str().unwrap_or("");
+            assert!(why.contains("as a string"), "{n}: {why}");
+        }
+        assert!(asked.try_recv().is_err(), "the daemon was never asked");
+        assert!(lock(&p.pending).is_empty(), "the id is free to use again");
     }
 
     #[test]

@@ -50,11 +50,15 @@ fn pre_tool_use(daemon: &str, p: &Value) -> String {
         return deny("Mohar got a PreToolUse payload with no tool_name");
     }
     let input = &p["tool_input"];
+    let args_sha256 = match args_sha256(input) {
+        Ok(hash) => hash,
+        Err(why) => return deny(&format!("Mohar {why}; denying")),
+    };
     let mut req = json!({
         "agent": agent_id(p),
         "tool": tool,
         "target": target(input),
-        "args_sha256": sha256_jcs(input),
+        "args_sha256": args_sha256,
     });
     if let Some(call) = p["tool_use_id"].as_str().filter(|c| !c.is_empty()) {
         req["call_id"] = json!(call);
@@ -199,7 +203,7 @@ fn post_tool_use(daemon: &str, p: &Value) {
         "call_id": call,
         "verifier": "host",
         "result": "unknown",
-        "evidence_sha256": sha256_jcs(&p["tool_response"]),
+        "evidence_sha256": evidence_sha256(&p["tool_response"]),
     });
     if let Err(e) = post(daemon, "/v1/outcome", &req) {
         eprintln!("mohar: could not record the outcome of {call}: {e}");
@@ -267,10 +271,45 @@ pub(crate) fn target(input: &Value) -> String {
     String::new()
 }
 
-/// SHA-256 of the RFC 8785 form of a JSON value, so the same arguments always hash the same.
-pub(crate) fn sha256_jcs(v: &Value) -> String {
-    let bytes = serde_jcs::to_vec(v).unwrap_or_default();
-    Sha256::digest(&bytes)
+/// The largest integer RFC 8785 can tell from its neighbours: it writes every number as a 64-bit
+/// float, and 2^53 and 2^53 + 1 are the same float.
+const MAX_EXACT: f64 = 9_007_199_254_740_991.0;
+
+/// Whether every number in `v` is one its RFC 8785 form can tell from its neighbours.
+fn exact(v: &Value) -> bool {
+    match v {
+        Value::Number(n) => n.as_f64().is_some_and(|f| f.abs() <= MAX_EXACT),
+        Value::Array(items) => items.iter().all(exact),
+        Value::Object(fields) => fields.values().all(exact),
+        _ => true,
+    }
+}
+
+/// SHA-256 of the RFC 8785 form of a call's arguments, so the same arguments always hash the same.
+/// An approval is bound to this hash, so arguments that would share one with a different call are an
+/// error, and the caller denies.
+pub(crate) fn args_sha256(args: &Value) -> Result<String, String> {
+    if !exact(args) {
+        return Err(
+            "can't tell this call from a similar one: its arguments hold a number past \
+             9007199254740991 (2^53 - 1), which canonical JSON rounds. Send it as a string"
+                .to_string(),
+        );
+    }
+    // serde_jcs 0.2 has no error left to give here; if a later version does, the call is denied.
+    let bytes = serde_jcs::to_vec(args)
+        .map_err(|e| format!("can't write the arguments as canonical JSON ({e})"))?;
+    Ok(sha256_hex(&bytes))
+}
+
+/// SHA-256 of what a tool gave back. Nothing is approved by this hash and the tool has already run, so
+/// a result RFC 8785 can't write exactly is hashed as plain JSON with its keys sorted.
+pub(crate) fn evidence_sha256(v: &Value) -> String {
+    args_sha256(v).unwrap_or_else(|_| sha256_hex(v.to_string().as_bytes()))
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
@@ -645,5 +684,66 @@ pub(crate) mod tests {
         );
         let (_, why) = answer_of(&run(&url, &pre("Edit", json!({"file_path": "a"}))));
         assert!(!why.contains("overdue"), "{why}");
+    }
+
+    /// Numbers past 2^53 share a float with their neighbours, so their hashes would collide.
+    pub(crate) const INEXACT: [&str; 6] = [
+        "9007199254740992",
+        "9007199254740993",
+        "-9007199254740992",
+        "18446744073709551615",
+        "100000000000000000000000001",
+        "1e300",
+    ];
+
+    #[test]
+    fn a_call_with_a_number_too_large_to_hash_exactly_is_denied_without_asking() {
+        let (url, asked) = fake(200, r#"{"result": "allow", "receipt_seq": 1}"#);
+        let run = |input: &str| {
+            let p = format!(
+                r#"{{"hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": {input}}}"#
+            );
+            let out = claude_code(&url, &mut p.as_bytes());
+            serde_json::from_str::<Value>(&out).expect("json")["hookSpecificOutput"].clone()
+        };
+        for n in INEXACT {
+            for input in [
+                format!(r#"{{"id": {n}}}"#),
+                format!(r#"{{"rows": [{{"id": 1}}, {{"id": {n}}}]}}"#),
+            ] {
+                let out = run(&input);
+                assert_eq!(out["permissionDecision"], "deny", "{input}: {out}");
+                let why = out["permissionDecisionReason"].as_str().unwrap_or("");
+                assert!(why.contains("as a string"), "{input}: {why}");
+            }
+        }
+        assert!(asked.try_recv().is_err(), "the daemon was never asked");
+        // The largest exact integers, and a large one sent as a string, go through.
+        for n in [
+            "9007199254740991",
+            "-9007199254740991",
+            "0.5",
+            r#""9007199254740993""#,
+        ] {
+            let out = run(&format!(r#"{{"id": {n}}}"#));
+            assert_eq!(out["permissionDecision"], "allow", "{n}: {out}");
+        }
+    }
+
+    #[test]
+    fn a_result_with_large_numbers_is_still_recorded_with_its_own_hash() {
+        let (url, asked) = fake(200, "{}");
+        let mut seen = Vec::new();
+        for n in ["9007199254740992", "9007199254740993"] {
+            let p = format!(
+                r#"{{"hook_event_name": "PostToolUse", "tool_use_id": "t1", "tool_response": {{"id": {n}}}}}"#
+            );
+            assert_eq!(claude_code(&url, &mut p.as_bytes()), "");
+            let (path, req) = asked.recv().expect("asked");
+            assert_eq!(path, "/v1/outcome");
+            seen.push(req["evidence_sha256"].clone());
+        }
+        assert_eq!(seen[0].as_str().map(str::len), Some(64));
+        assert_ne!(seen[0], seen[1]);
     }
 }
