@@ -1554,6 +1554,11 @@ POST /v1/predictions  {}  -&gt;  {people: {&lt;id&gt;: {predicted_today, checks,
 POST /v1/load  {}  -&gt;  {people: {&lt;id&gt;: {set, per_hour, flagged, asked, held, agents, flooding}}}
 POST /v1/rechecks  {}  -&gt;  {open: [{receipt_seq, reviewer}]}
 </code></pre></div>
+<p><code>args_sha256</code> is the SHA-256 of the call's arguments as RFC 8785 canonical JSON. That form writes every
+number as a 64-bit float, so integers past 9007199254740991 (2^53 - 1) round to a neighbour and two
+different calls would share a hash. The Claude Code hook and <code>mohar mcp-proxy</code> deny a call with such a
+number anywhere in its arguments, before asking the daemon, and say to send it as a string. A client
+that calls <code>/v1/decide</code> itself should refuse them too, since the daemon only sees the hash.</p>
 <p>When the policy has a <code>people</code> section, an <code>escalate</code> answer from <code>/v1/decide</code> also carries <code>approver</code>:
 <code>to</code> (the people who may answer), <code>via</code> (<code>delegator</code>, <code>reporting_tree</code> or <code>owners</code>) and <code>action_sha256</code>,
 the SHA-256 of the exact action as canonical JSON. One of them approves with <code>/v1/approve</code>, naming that
