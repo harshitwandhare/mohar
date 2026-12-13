@@ -3559,17 +3559,49 @@ fn a_timeout_of_zero_stops_the_daemon_from_starting() {
     assert!(err.contains("escalation_timeout_secs"), "{err}");
 }
 
+/// The question was first asked longer ago than the timeout and asked again inside it, with 1,000
+/// seconds to spare either way. The times are in the log, so a slow machine or a clock that jumps a
+/// few seconds changes nothing; live asks go through the same `Walks::record`.
 #[test]
 fn asking_again_does_not_restart_the_clock() {
-    let dir = project_with("walk-clock", &timeout_policy(2), false);
+    use mohar_core::store::FileLog;
+    use mohar_core::{Action, Decision, Entry};
+
+    let dir = project_with("walk-clock", &timeout_policy(3_600), false);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_secs();
+    let mut log = FileLog::open(&dir).expect("open");
+    for ago in [4_600, 2_600] {
+        log.append(Entry {
+            ts: rfc3339(now - ago),
+            agent_id: WRITER.into(),
+            action: Action {
+                capability: "fs.edit.docs".into(),
+                tool: "Edit".into(),
+                target: "docs/p0.md".into(),
+                args_sha256: args_n(0),
+            },
+            decision: Decision {
+                result: "escalate".into(),
+                level: 0,
+                by: "score".into(),
+                review: false,
+                to: vec!["user:dev-1".into()],
+            },
+            person: None,
+            verification: None,
+        })
+        .expect("append");
+    }
+    drop(log);
+
     let d = Daemon::start(&dir, &[]);
-    ask_page(d.port, 0);
-    past_timeout();
-    ask_page(d.port, 0);
-    past_timeout();
-    let third = ask_page(d.port, 0);
-    assert_eq!(third["approver"]["to"], json!(["user:lead-1"]), "{third}");
+    let next = ask_page(d.port, 0);
+    assert_eq!(next["approver"]["to"], json!(["user:lead-1"]), "{next}");
     d.stop();
+    verify(&dir);
 }
 
 #[test]
