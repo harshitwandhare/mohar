@@ -533,6 +533,25 @@ test('a stage duration in the loop diagram sits on the title step', async ({ pag
   expect(sizes[0]).toBe(sizes[1]);
 });
 
+test('each note under the loop diagram lines up with its step', async ({ page }) => {
+  for (const width of [1440, 1024, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const [steps, notes] = await page.evaluate(() => ['.stages > *', '.stage-notes > *'].map(sel =>
+      [...document.querySelectorAll(sel)].map(el => {
+        const r = el.getBoundingClientRect();
+        return [r.left, r.right];
+      })));
+    expect(steps, `four steps at ${width}px`).toHaveLength(4);
+    expect(notes, `a note for each step at ${width}px`).toHaveLength(4);
+    steps.forEach(([left, right], i) => {
+      expect(right - left, `step ${i + 1} shows at ${width}px`).toBeGreaterThan(0);
+      expect(Math.abs(notes[i][0] - left), `left edge of note ${i + 1} at ${width}px`).toBeLessThan(1);
+      expect(Math.abs(notes[i][1] - right), `right edge of note ${i + 1} at ${width}px`).toBeLessThan(1);
+    });
+  }
+});
+
 test('the closing wordmark letters sit on the display step', async ({ page }) => {
   await page.goto('/');
   const sizes = await page.evaluate(() => [

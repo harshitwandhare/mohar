@@ -223,22 +223,21 @@ figcaption { color: var(--soft); font-size: var(--s-small); margin-top: 10px; }
 .receipts code { grid-column: 2; font-size: 13px; color: var(--soft); word-break: break-all; }
 
 /* How it works: the four steps as one bar, widths following how long each really takes. */
-.stages { display: flex; gap: 6px; height: clamp(120px, 20vh, 200px); margin-top: 48px; }
-.stage { flex-basis: 0; min-width: 14%; border-radius: 4px; padding: clamp(12px, 1.5vw, 20px); overflow-wrap: break-word; }
+/* One set of columns for the bar and the notes under it, so each note starts where its step does. */
+.stages, .stage-notes { display: grid; grid-template-columns: minmax(14%, 1fr) minmax(0, 5fr) minmax(14%, 1fr) minmax(0, 2.2fr); gap: 6px; }
+.stages { height: clamp(120px, 20vh, 200px); margin-top: 48px; }
+.stage { border-radius: 4px; padding: clamp(12px, 1.5vw, 20px); overflow-wrap: break-word; }
 .stage .dur { margin: 0; font-weight: 800; font-size: var(--s-title); letter-spacing: -0.01em; line-height: 1.1; }
-/* Widths follow how long each step really takes. */
-.g1 { flex-grow: 1; } .g5 { flex-grow: 5; } .g2 { flex-grow: 2.2; }
 .s-record { background: var(--tile-2); }
 .s-verify { background: #24361f; }
 .s-score { background: var(--brass); }
 .s-decide { background: var(--seal); color: var(--seal-ink); }
-.stage-notes { display: flex; gap: 6px; margin: 16px 0 0; }
-.stage-notes > div { flex-basis: 0; min-width: 14%; }
+.stage-notes { margin: 16px 0 0; }
 .stage-notes dt { font-weight: 800; }
 .stage-notes dd { margin: 4px 0 0; max-width: 34ch; color: var(--soft); font-size: var(--s-small); }
 @media (max-width: 760px) {
   .stages, .stage-notes { display: none; }
-  .how .stage-notes { display: grid; gap: 6px; }
+  .how .stage-notes { display: grid; grid-template-columns: none; }
   .how .stage-notes > div { padding: 20px; border-radius: 4px; background: var(--tile-2); }
   .how .stage-notes > div:nth-child(2) { background: #24361f; }
   .how .stage-notes > div:nth-child(3) { background: var(--brass); }
