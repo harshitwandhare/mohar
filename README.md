@@ -42,8 +42,11 @@ Mohar is early, and this table is kept honest.
 | `mohar daemon` and the Claude Code hook (fails closed), shell commands split before they are judged | Released in 0.2 |
 | Checkpoints published to a file or git, strict privacy mode, OpenTelemetry export | Released in 0.2 |
 | Escalation to the right person, two-person approval, `mohar approve` and `refuse`; lessons after a failure; log segments; receipt spec 1.5 with conformance vectors | Released in 0.3 |
-| Predicted answers: the daemon answers low-risk escalations for a person from their past answers, with checks | In main, ships in 0.4 |
-| More host adapters, the benchmark | Designed in [docs/design.md](docs/design.md), being built ([roadmap](docs/ROADMAP.md)) |
+| Predicted answers: the daemon answers low-risk escalations for a person from their past answers, with checks | Released in 0.4 |
+| Hourly question budgets, unanswered questions that move up the chain, batch answers, sampled re-checks, reporting lines from a SCIM export | Released in 0.4 |
+| `mohar mcp-proxy` for stdio MCP servers | Released in 0.4 |
+| Benchmark of the trust rules on simulated agents, with a [write-up](docs/benchmark.md) | Released in 0.4 |
+| More host adapters, MCP servers over HTTP | Designed in [docs/design.md](docs/design.md), being built ([roadmap](docs/ROADMAP.md)) |
 
 Nothing here is production-ready yet.
 

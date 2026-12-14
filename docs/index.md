@@ -6,10 +6,10 @@ actually checked, takes that permission away the moment a gated action fails, an
 an agent hasn't earned to a person.
 
 !!! note "Status"
-    Mohar is early. Released in 0.3: the receipt log and `mohar` CLI, the trust engine with gates,
-    the daemon and the Claude Code plugin, and escalation to the right person. The per-person answer
-    model, other hosts and the benchmark are in progress; the [roadmap](ROADMAP.md) and its milestones
-    say exactly what exists.
+    Mohar is early. Released in 0.4: the receipt log and `mohar` CLI, the trust engine with gates,
+    the daemon and the Claude Code plugin, escalation to the right person, predicted answers, a proxy
+    for stdio MCP servers and the [benchmark](benchmark.md). Other hosts are in progress; the
+    [roadmap](ROADMAP.md) and its milestones say exactly what exists.
 
 ## Start here
 
