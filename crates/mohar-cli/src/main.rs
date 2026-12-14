@@ -6,6 +6,7 @@ mod daemon;
 mod hook;
 mod load;
 mod mcp;
+mod mcp_http;
 mod prediction;
 mod publish;
 mod recheck;
@@ -111,8 +112,8 @@ enum Command {
         #[arg(long, default_value = "http://127.0.0.1:7878")]
         daemon: String,
     },
-    /// Start a stdio MCP server and sit between it and the MCP client, asking the daemon before
-    /// every tool call.
+    /// Sit between an MCP client and its server, asking the daemon before every tool call. Starts a
+    /// stdio server given after `--`, or listens in front of an HTTP server given with --url.
     McpProxy {
         /// The server's name. Its tools reach the daemon as mcp__<server>__<tool>.
         #[arg(long)]
@@ -123,8 +124,18 @@ enum Command {
         /// The daemon to ask.
         #[arg(long, default_value = "http://127.0.0.1:7878")]
         daemon: String,
+        /// The address of an MCP server that speaks Streamable HTTP, such as
+        /// http://127.0.0.1:3000/mcp. This machine only.
+        #[arg(long, requires = "listen", conflicts_with = "command")]
+        url: Option<String>,
+        /// Loopback address to serve the MCP client on, with --url.
+        #[arg(long, requires = "url")]
+        listen: Option<std::net::SocketAddr>,
+        /// With --url: exit when stdin closes, for a parent process that starts and stops the proxy.
+        #[arg(long, requires = "url")]
+        exit_on_stdin_eof: bool,
         /// The server command and its arguments, after `--`.
-        #[arg(last = true, required = true)]
+        #[arg(last = true, required_unless_present = "url")]
         command: Vec<String>,
     },
     /// Show an escalated action and the agent's record, then approve it as a person it was routed to.
@@ -267,8 +278,14 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             server,
             agent,
             daemon,
+            url,
+            listen,
+            exit_on_stdin_eof,
             command,
         } => {
+            if let (Some(url), Some(listen)) = (url, listen) {
+                return mcp_http::run(&daemon, &server, &agent, listen, &url, exit_on_stdin_eof);
+            }
             return mcp::run(&daemon, &server, &agent, &command);
         }
         Command::Approve {

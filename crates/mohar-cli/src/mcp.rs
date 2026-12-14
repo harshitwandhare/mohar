@@ -9,6 +9,8 @@
 //! the model sees the reason. A line the proxy can't read might hide a tool call, so it is never
 //! forwarded. Everything else passes through. When the server answers a forwarded call, the proxy
 //! records a host outcome, as the Claude Code hook does after a tool runs.
+//!
+//! Servers reached over HTTP go through the same [`Proxy`] in `mcp_http.rs`.
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
@@ -21,11 +23,11 @@ use serde_json::{Value, json};
 use crate::hook;
 
 /// Largest message read from the client. Tool arguments with whole files in them can be large.
-const MAX_LINE: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_LINE: usize = 8 * 1024 * 1024;
 
 /// What to do with one line from the client.
 #[derive(Debug, PartialEq)]
-enum FromClient {
+pub(crate) enum FromClient {
     /// Send this to the server.
     Forward(String),
     /// Answer the client with this and send nothing to the server.
@@ -71,8 +73,27 @@ impl Proxy {
         })
     }
 
+    /// The same proxy with its own list of calls waiting for an answer, for a transport where every
+    /// request gets its answer on its own connection and several clients can use the same ids.
+    pub(crate) fn for_request(&self) -> Self {
+        let n = self.next.fetch_add(1, Ordering::Relaxed);
+        Self {
+            daemon: self.daemon.clone(),
+            server: self.server.clone(),
+            agent: self.agent.clone(),
+            prefix: format!("{}-{n}", self.prefix),
+            next: AtomicU64::new(0),
+            pending: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Whether a forwarded tool call has no answer yet.
+    pub(crate) fn waiting(&self) -> bool {
+        !lock(&self.pending).is_empty()
+    }
+
     /// Decide what happens to one message from the client.
-    fn on_client(&self, line: &[u8]) -> FromClient {
+    pub(crate) fn on_client(&self, line: &[u8]) -> FromClient {
         let Ok(msg) = serde_json::from_slice::<Value>(line) else {
             return FromClient::Reply(rpc_error(
                 &Value::Null,
@@ -147,7 +168,7 @@ impl Proxy {
 
     /// If this message from the server answers a forwarded tool call, the call id and the evidence
     /// to record for it.
-    fn on_server(&self, line: &[u8]) -> Option<(String, Value)> {
+    pub(crate) fn on_server(&self, line: &[u8]) -> Option<(String, Value)> {
         let msg = serde_json::from_slice::<Value>(line).ok()?;
         if msg.get("method").is_some() {
             return None;
@@ -159,7 +180,7 @@ impl Proxy {
 
     /// Record that a forwarded call ran. This is the host's report, not verification. A failure can't
     /// undo the call, so it is reported on stderr and otherwise ignored.
-    fn record(&self, call: &str, evidence: &Value) {
+    pub(crate) fn record(&self, call: &str, evidence: &Value) {
         let req = json!({
             "call_id": call,
             "verifier": "host",
@@ -176,7 +197,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn rpc_error(id: &Value, code: i64, message: &str) -> String {
+pub(crate) fn rpc_error(id: &Value, code: i64, message: &str) -> String {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}).to_string()
 }
 

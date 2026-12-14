@@ -529,6 +529,39 @@ Agents are recorded as `agent:mcp` unless `--agent` says otherwise. Give the sam
 (`agent:claude-code/main`) to share one record. When the client closes the proxy's input, the server's
 input is closed, and the proxy exits with the server's status once its output ends.
 
-Not done yet: servers reached over Streamable HTTP (#55), asking a person through MCP elicitation, and
-passing lessons to the model. On Windows, give a server that is a `.cmd` script by its full name
-(`npx.cmd`).
+Not done yet: asking a person through MCP elicitation, and passing lessons to the model. On Windows, give
+a server that is a `.cmd` script by its full name (`npx.cmd`).
+
+## `mohar mcp-proxy --server <name> --listen <addr> --url <server> [--agent <id>] [--daemon <url>]`
+
+The same gate for an MCP server that speaks Streamable HTTP. Start the proxy, then give the MCP client the
+address it prints in place of the server's.
+
+```console
+$ mohar mcp-proxy --server files --listen 127.0.0.1:7900 --url http://127.0.0.1:3000/mcp
+listening on http://127.0.0.1:7900/mcp
+```
+
+Tool calls are decided, refused and recorded as they are for a stdio server. A refused call is answered
+with HTTP 200 and a tool result with `isError: true`, so the model sees the reason. A body that isn't one
+readable JSON-RPC message is answered with HTTP 400 and a JSON-RPC error. Every POST is written again by
+the proxy from the message it decided on, with its own `Content-Length` and `Content-Type`.
+
+The client's other headers pass through, including `Authorization`, `Mcp-Session-Id` and
+`MCP-Protocol-Version`, so sessions and versions stay between the client and the server. If `Mcp-Method`
+names another method than the body, or `Mcp-Name` another tool, the request is refused with `-32020`
+(`HeaderMismatch`). GET and DELETE, which protocol versions before 2026-07-28 use for event streams and
+for ending a session, pass without a body. Answers are passed on as they arrive, event streams included,
+and a client that disconnects ends the request at the server too.
+
+Both ends stay on this machine. `--listen` takes a loopback address only, and `--url` must be `http://`
+and resolve to one, because without TLS the arguments and tokens would cross the network in the clear
+(HTTPS servers are #282). Requests whose `Host` isn't this machine, or whose `Origin` is a web page from
+elsewhere, get a 403. The proxy serves the one path in `--url`, up to 64 connections at once, requests up
+to 8 MiB, and refuses chunked or compressed request bodies. `--exit-on-stdin-eof` stops it when the
+process that started it closes the pipe.
+
+`Mcp-Param-*` headers, which repeat tool arguments, pass through unchecked: the spec makes the server
+compare them with the body. A server that skips that check could act on an argument the daemon never saw.
+If the connection to the server breaks mid-answer and the client picks the stream up again with
+`Last-Event-ID`, the answer arrives on another request and no `host` outcome is recorded for the call.

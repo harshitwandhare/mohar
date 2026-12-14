@@ -7,6 +7,14 @@ receipt format; each such change is called out.
 
 ## [Unreleased]
 
+### Added
+
+- `mohar mcp-proxy --listen <addr> --url <server>` puts the daemon in front of an MCP server that speaks
+  Streamable HTTP (#55). Tool calls are decided, refused and recorded as they are over stdio. Event
+  streams are passed on as they arrive. The proxy writes each request to the server itself from the
+  message it decided on, and refuses `Mcp-Method` and `Mcp-Name` headers that disagree with it. Both ends
+  are loopback only; HTTPS servers come later (#282).
+
 ## [0.4.0] - 2026-12-14
 
 ### Security
