@@ -26,3 +26,7 @@ github-attestations = true
 "actions/upload-artifact" = "cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
 "actions/download-artifact" = "9000827ccba6bdab643e8b6fd33ac0654aef8333" # v8.0.2
 "actions/attest" = "1e69f48acb82d1966a394da916b4c1698aa569d6" # v4.2.2
+
+# dist 0.32.0 picks macos-14 for Apple Silicon, which GitHub Actions retired on 2 November 2026.
+[dist.github-custom-runners]
+aarch64-apple-darwin = "macos-15"
