@@ -503,34 +503,25 @@ test('the closing section gives both installs and a way to try it with a team', 
   await expect(cta.locator('a[href$="issues/new?template=try.yml"]')).toHaveCount(1);
 });
 
-test('the integrations board shows which one ships and which are planned', async ({ page }) => {
+test('the integrations board shows which ones ship and which are planned', async ({ page }) => {
   await page.goto('/');
   const tiles = page.locator('.fit-tile');
   await expect(tiles).toHaveCount(8);
   const shipped = page.locator('.fit-tile.ships');
-  await expect(shipped).toHaveCount(1);
-  await expect(shipped).toContainText('Claude Code hooks');
-  await expect(shipped.locator('.fit-state')).toHaveText('Ships today');
-  const next = page.locator('.fit-tile.next');
-  await expect(next.locator('.fit-state')).toHaveText(['On main, next release']);
-  await expect(page.locator('.fit-tile:not(.ships):not(.next) .fit-state')).toHaveText(Array(6).fill('Planned'));
-  // "Next release" stays true only while the changelog's Unreleased section names the work. After a
-  // release it moves under a version, this fails, and the tile has to say it ships.
+  await expect(shipped.locator('span:first-child')).toHaveText(['Claude Code hooks', 'MCP servers']);
+  await expect(shipped.locator('.fit-state')).toHaveText(['Ships today', 'Ships today, stdio only']);
+  const planned = page.locator('.fit-tile:not(.ships)');
+  await expect(planned.locator('.fit-state')).toHaveText(Array(6).fill('Planned'));
+  // A tile may say it ships only once the changelog names the work under a released version.
   const changelog = readFileSync('CHANGELOG.md', 'utf8');
-  const unreleased = changelog.slice(changelog.indexOf('## [Unreleased]'), changelog.search(/^## \[\d/m));
-  for (const term of await next.evaluateAll(els => els.map(el => el.dataset.changelog))) {
-    expect(term, 'each next-release tile names what to look for').toBeTruthy();
-    expect(unreleased, `"${term}" is in the Unreleased section`).toContain(term);
+  const released = changelog.slice(changelog.search(/^## \[\d/m));
+  const terms = await page.locator('.fit-tile[data-changelog]').evaluateAll(els => els.map(el => el.dataset.changelog));
+  expect(terms).toEqual(['mohar mcp-proxy']);
+  for (const term of terms) expect(released, `"${term}" is in a released section`).toContain(term);
+  const ground = await planned.first().evaluate(el => getComputedStyle(el).backgroundColor);
+  for (const g of await shipped.evaluateAll(els => els.map(el => getComputedStyle(el).backgroundColor))) {
+    expect(g, 'the ones that ship stand out').not.toBe(ground);
   }
-  const ok = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ok').trim());
-  const nextColor = await next.locator('.fit-state').evaluate(el => getComputedStyle(el).color);
-  expect(nextColor, 'the next-release state is marked in the ok colour').toBe(
-    `rgb(${[1, 3, 5].map(i => parseInt(ok.slice(i, i + 2), 16)).join(', ')})`);
-  const [ground, shippedGround] = await Promise.all([
-    tiles.nth(1).evaluate(el => getComputedStyle(el).backgroundColor),
-    shipped.evaluate(el => getComputedStyle(el).backgroundColor),
-  ]);
-  expect(shippedGround, 'the one that ships stands out').not.toBe(ground);
 });
 
 test('the wordmark sits on the body size step', async ({ page }) => {

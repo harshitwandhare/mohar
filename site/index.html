@@ -156,9 +156,9 @@ $ echo $?
 
   <section class="fit reveal" aria-labelledby="fit-h">
     <div class="fit-board">
-      <div class="fit-head"><h2 id="fit-h">Sits beside what you run</h2><p>Claude Code hooks ship today. The MCP proxy for stdio servers is on main and goes out with the next release. The rest are planned, in order of strength. Each is described in <a href="integrations.html">Integrations</a>.</p></div>
+      <div class="fit-head"><h2 id="fit-h">Sits beside what you run</h2><p>Claude Code hooks and the MCP proxy for stdio servers ship today. The rest are planned, in order of strength. Each is described in <a href="integrations.html">Integrations</a>.</p></div>
       <p class="fit-tile ships"><span>Claude Code hooks</span> <span class="fit-state">Ships today</span></p>
-      <p class="fit-tile next" data-changelog="mohar mcp-proxy"><span>MCP servers</span> <span class="fit-state">On main, next release</span></p>
+      <p class="fit-tile ships" data-changelog="mohar mcp-proxy"><span>MCP servers</span> <span class="fit-state">Ships today, stdio only</span></p>
       <p class="fit-tile"><span>awslabs CAO</span> <span class="fit-state">Planned</span></p>
       <p class="fit-tile"><span>Google ADK</span> <span class="fit-state">Planned</span></p>
       <p class="fit-tile"><span>Microsoft Agent Governance Toolkit</span> <span class="fit-state">Planned</span></p>
@@ -182,7 +182,7 @@ $ echo $?
       <div class="cta-flank ink"></div>
       <div class="cta-main">
         <h2 id="cta-h">Seal your first receipt</h2>
-        <p>The receipt log, the trust engine, the <code>mohar</code> daemon with its Claude Code hook and escalation to the right person ship in 0.3, for Linux, macOS and Windows. Nothing is production-ready yet.</p>
+        <p>The receipt log, the trust engine, the <code>mohar</code> daemon with its Claude Code hook, escalation to the right person and the MCP proxy ship in 0.4, for Linux, macOS and Windows. Nothing is production-ready yet.</p>
         <pre data-ui><code>curl --proto '=https' --tlsv1.2 -LsSf https://github.com/harshitwandhare/mohar/releases/latest/download/mohar-cli-installer.sh | sh</code></pre>
         <p>On Windows, the install guide has the PowerShell line. Then run <code>mohar init</code> and <code>mohar daemon</code> in your project, and in Claude Code:</p>
         <pre data-ui><code>/plugin marketplace add harshitwandhare/mohar

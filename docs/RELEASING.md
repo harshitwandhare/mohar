@@ -6,8 +6,11 @@ would notice. Never on a fixed schedule.
 1. Open an issue for the release, then a branch.
 2. Move the entries under `## [Unreleased]` in `CHANGELOG.md` into a new `## [x.y.z] - YYYY-MM-DD`
    section and update the compare links at the bottom.
-3. Bump `version` in `crates/mohar-core/Cargo.toml` and `crates/mohar-cli/Cargo.toml`, and the
-   `mohar-core` version that `mohar-cli` depends on. Run `cargo check` so `Cargo.lock` follows.
+3. Bump `version` in the three `crates/*/Cargo.toml` files, the `mohar-core` version that `mohar-cli`
+   depends on, `.claude-plugin/marketplace.json` and
+   `integrations/claude-code/.claude-plugin/plugin.json`. Run `cargo check` so `Cargo.lock` follows,
+   and `cargo update --workspace` in `fuzz/` for its lockfile.
+   Update what is released in the `README.md` status table, `docs/index.md` and `site/index.html`.
 4. Open the pull request. The `Release` workflow runs `dist plan` on it, so a broken release
    configuration fails before anything is tagged.
 5. After it merges and `main` is green, tag the merge commit and push the tag:
