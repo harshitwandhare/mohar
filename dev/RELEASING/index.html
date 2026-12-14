@@ -1035,8 +1035,11 @@ would notice. Never on a fixed schedule.</p>
 <li>Open an issue for the release, then a branch.</li>
 <li>Move the entries under <code>## [Unreleased]</code> in <code>CHANGELOG.md</code> into a new <code>## [x.y.z] - YYYY-MM-DD</code>
    section and update the compare links at the bottom.</li>
-<li>Bump <code>version</code> in <code>crates/mohar-core/Cargo.toml</code> and <code>crates/mohar-cli/Cargo.toml</code>, and the
-   <code>mohar-core</code> version that <code>mohar-cli</code> depends on. Run <code>cargo check</code> so <code>Cargo.lock</code> follows.</li>
+<li>Bump <code>version</code> in the three <code>crates/*/Cargo.toml</code> files, the <code>mohar-core</code> version that <code>mohar-cli</code>
+   depends on, <code>.claude-plugin/marketplace.json</code> and
+   <code>integrations/claude-code/.claude-plugin/plugin.json</code>. Run <code>cargo check</code> so <code>Cargo.lock</code> follows,
+   and <code>cargo update --workspace</code> in <code>fuzz/</code> for its lockfile.
+   Update what is released in the <code>README.md</code> status table, <code>docs/index.md</code> and <code>site/index.html</code>.</li>
 <li>Open the pull request. The <code>Release</code> workflow runs <code>dist plan</code> on it, so a broken release
    configuration fails before anything is tagged.</li>
 <li>After it merges and <code>main</code> is green, tag the merge commit and push the tag:</li>
