@@ -1,9 +1,11 @@
-//! `mohar mcp-proxy` end to end: a real daemon, the proxy, and the example stdio MCP server.
+//! `mohar mcp-proxy` end to end: a real daemon, the proxy, and the example MCP server over
+//! stdio and over HTTP.
 #![allow(clippy::expect_used)]
 
-use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 
 use serde_json::{Value, json};
 
@@ -29,9 +31,9 @@ fn echo_server() -> PathBuf {
         .expect("echo_mcp_server is built by `cargo test --tests`")
 }
 
-#[test]
-fn allowed_calls_reach_the_server_and_refused_ones_never_do() {
-    let dir = std::env::temp_dir().join(format!("mohar-mcp-{}", std::process::id()));
+/// A log directory whose policy allows the echo tool and nothing else, and a daemon serving it.
+fn daemon(name: &str) -> (PathBuf, Child, String) {
+    let dir = std::env::temp_dir().join(format!("mohar-mcp-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
         Command::new(BIN)
@@ -67,7 +69,12 @@ fn allowed_calls_reach_the_server_and_refused_ones_never_do() {
         .next()
         .expect("port")
         .to_string();
+    (dir, daemon, port)
+}
 
+#[test]
+fn allowed_calls_reach_the_server_and_refused_ones_never_do() {
+    let (dir, mut daemon, port) = daemon("stdio");
     let seen = dir.join("server-saw.jsonl");
     let mut proxy = Command::new(BIN)
         .args(["mcp-proxy", "--server", "echo", "--agent", "agent:test"])
@@ -111,6 +118,12 @@ fn allowed_calls_reach_the_server_and_refused_ones_never_do() {
     drop(daemon.stdin.take());
     let _ = daemon.wait();
 
+    check_what_happened(&dir);
+}
+
+/// The echo call reached the server, the other didn't, and the log says so.
+fn check_what_happened(dir: &Path) {
+    let seen = dir.join("server-saw.jsonl");
     let saw = std::fs::read_to_string(&seen).expect("server log");
     assert!(saw.contains("\"echo\""), "{saw}");
     assert!(
@@ -147,7 +160,129 @@ fn allowed_calls_reach_the_server_and_refused_ones_never_do() {
     assert_eq!(outcomes.len(), 1, "only the echo call ran: {receipts:?}");
     assert_eq!(outcomes[0]["kind"], "host");
     assert_eq!(outcomes[0]["of"], 0, "recorded against the echo decision");
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// POST one message to the proxy and read the status and body of the answer.
+fn post(port: &str, msg: &Value) -> (String, String) {
+    let body = msg.to_string();
+    let mut s = TcpStream::connect(format!("127.0.0.1:{port}")).expect("connect");
+    write!(
+        s,
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n\
+         Accept: application/json, text/event-stream\r\nMCP-Protocol-Version: 2026-07-28\r\n\
+         Mcp-Method: {}\r\nContent-Length: {}\r\n\r\n{body}",
+        msg["method"].as_str().expect("method"),
+        body.len()
+    )
+    .expect("write");
+    let mut out = String::new();
+    s.read_to_string(&mut out).expect("read");
+    let (head, body) = out.split_once("\r\n\r\n").expect("an HTTP answer");
+    (head[9..12].to_string(), body.to_string())
+}
+
+#[test]
+fn the_same_holds_for_a_server_over_http() {
+    let (dir, mut daemon, port) = daemon("http");
+    let first_line = |child: &mut Child| {
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().expect("stdout"))
+            .read_line(&mut line)
+            .expect("line");
+        line.trim().to_string()
+    };
+    let mut server = Command::new(echo_server())
+        .env("MOHAR_ECHO_SERVER", "http")
+        .env("MOHAR_ECHO_LOG", dir.join("server-saw.jsonl"))
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("server");
+    let url = format!("http://{}/mcp", first_line(&mut server));
+    let mut proxy = Command::new(BIN)
+        .args(["mcp-proxy", "--server", "echo", "--agent", "agent:test"])
+        .args(["--daemon", &format!("http://127.0.0.1:{port}")])
+        .args(["--listen", "127.0.0.1:0", "--url", &url])
+        .arg("--exit-on-stdin-eof")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("proxy");
+    let listening = first_line(&mut proxy);
+    let port = listening
+        .strip_prefix("listening on http://127.0.0.1:")
+        .and_then(|l| l.strip_suffix("/mcp"))
+        .expect("the address to give the client");
+
+    let (status, list) = post(
+        port,
+        &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+    );
+    assert_eq!(status, "200");
+    assert!(list.contains("Returns its text argument."), "{list}");
+    let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    assert_eq!(post(port, &note), ("202".to_string(), String::new()));
+    let (status, echoed) = post(
+        port,
+        &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "echo", "arguments": {"text": "hello"}}}),
+    );
+    assert_eq!(status, "200");
+    assert!(echoed.starts_with("data: "), "an event stream: {echoed}");
+    assert!(echoed.contains("hello"), "{echoed}");
+    let (status, refused) = post(
+        port,
+        &json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                "params": {"name": "delete_everything", "arguments": {}}}),
+    );
+    assert_eq!(status, "200");
+    let refused: Value = serde_json::from_str(&refused).expect("json");
+    assert_eq!(refused["id"], 3);
+    assert_eq!(refused["result"]["isError"], true);
+
+    // The outcome is recorded just after the answer is passed on, so wait for its receipt.
+    let log = dir.join("receipts.jsonl");
+    for _ in 0..100 {
+        if std::fs::read_to_string(&log).is_ok_and(|t| t.contains("\"verification\"")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    drop(proxy.stdin.take());
+    assert!(proxy.wait().expect("proxy exit").success());
+    let _ = server.kill();
+    let _ = server.wait();
+    drop(daemon.stdin.take());
+    let _ = daemon.wait();
+    check_what_happened(&dir);
+}
+
+#[test]
+fn the_two_transports_do_not_mix() {
+    for args in [
+        &["--listen", "127.0.0.1:0"][..],
+        &["--url", "http://127.0.0.1:1/"],
+        &["--listen", "127.0.0.1:0", "--", "x"],
+        &[
+            "--listen",
+            "127.0.0.1:0",
+            "--url",
+            "http://127.0.0.1:1/",
+            "--",
+            "x",
+        ],
+        &["--exit-on-stdin-eof", "--", "x"],
+        &["--listen", "127.0.0.1:0", "--url", "https://127.0.0.1:1/"],
+        &[],
+    ] {
+        let out = Command::new(BIN)
+            .args(["mcp-proxy", "--server", "x"])
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .expect("run");
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+    }
 }
 
 #[test]
