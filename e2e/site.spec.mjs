@@ -199,6 +199,33 @@ test('example hashes on the home page are full length and only cut by the browse
   }
 });
 
+test('a shortened hash ends at its ellipsis, with no blank cell after it', async ({ page }) => {
+  // When the box is a fraction too narrow for its last character, the browser drops that character and
+  // leaves its width empty, which puts a gap before the closing quote. Only the pixels show it.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const hashes = page.locator('.hash');
+  expect(await hashes.count()).toBe(5);
+  for (let i = 0; i < 5; i++) {
+    const hash = hashes.nth(i);
+    const shot = (await hash.screenshot({ scale: 'css' })).toString('base64');
+    const { blank, cell } = await hash.evaluate(async (el, b64) => {
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const draw = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d');
+      draw.drawImage(image, 0, 0);
+      const { data } = draw.getImageData(0, 0, image.width, image.height);
+      const light = (x, y) => { const at = (y * image.width + x) * 4; return data[at] + data[at + 1] + data[at + 2]; };
+      const paper = light(0, 0);
+      let last = -1;
+      for (let x = 0; x < image.width; x++) for (let y = 0; y < image.height; y++) if (Math.abs(light(x, y) - paper) > 90) last = x;
+      draw.font = getComputedStyle(el).font;
+      return { blank: last < 0 ? Infinity : image.width - 1 - last, cell: draw.measureText('0').width };
+    }, shot);
+    expect(blank, `hash ${i}: blank pixels after the ellipsis`).toBeLessThan(cell * 0.75);
+  }
+});
+
 test('running text avoids one-word last lines and headings wrap evenly', async ({ page }) => {
   await page.goto('/');
   const support = await page.evaluate(() => ({
