@@ -671,3 +671,25 @@ for (const [name, options] of [
     await context.close();
   });
 }
+
+test('the receipt fills its tile and no tile on the board leaves a hole', async ({ page }) => {
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const { used, gaps } = await page.evaluate(() => {
+      const board = document.querySelector('.receipt-board');
+      const json = board.querySelector('.receipt-json');
+      const height = el => el.getBoundingClientRect().height;
+      const gap = parseFloat(getComputedStyle(board).rowGap);
+      // Each tile with the gap to its right and below; the board with one more gap on both sides.
+      const tiles = [...board.children].reduce((sum, el) => {
+        const r = el.getBoundingClientRect();
+        return sum + (r.width + gap) * (r.height + gap);
+      }, 0);
+      const b = board.getBoundingClientRect();
+      return { used: height(json.querySelector('code')) / height(json), gaps: 1 - tiles / ((b.width + gap) * (b.height + gap)) };
+    });
+    expect(used, `at ${width}px the text fills most of the receipt tile's height`).toBeGreaterThan(0.7);
+    expect(Math.abs(gaps), `at ${width}px the tiles cover the board`).toBeLessThan(0.01);
+  }
+});
