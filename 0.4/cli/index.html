@@ -600,6 +600,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#mohar-mcp-proxy-server-name-listen-addr-url-server-agent-id-daemon-url" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mohar mcp-proxy --server &lt;name&gt; --listen &lt;addr&gt; --url &lt;server&gt; [--agent &lt;id&gt;] [--daemon &lt;url&gt;]
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1380,6 +1391,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#mohar-mcp-proxy-server-name-listen-addr-url-server-agent-id-daemon-url" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mohar mcp-proxy --server &lt;name&gt; --listen &lt;addr&gt; --url &lt;server&gt; [--agent &lt;id&gt;] [--daemon &lt;url&gt;]
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1872,9 +1894,34 @@ proxy passes the answer on and then records a <code>host</code> outcome for it (
 <p>Agents are recorded as <code>agent:mcp</code> unless <code>--agent</code> says otherwise. Give the same id as the host's hook
 (<code>agent:claude-code/main</code>) to share one record. When the client closes the proxy's input, the server's
 input is closed, and the proxy exits with the server's status once its output ends.</p>
-<p>Not done yet: servers reached over Streamable HTTP (#55), asking a person through MCP elicitation, and
-passing lessons to the model. On Windows, give a server that is a <code>.cmd</code> script by its full name
-(<code>npx.cmd</code>).</p>
+<p>Not done yet: asking a person through MCP elicitation, and passing lessons to the model. On Windows, give
+a server that is a <code>.cmd</code> script by its full name (<code>npx.cmd</code>).</p>
+<h2 id="mohar-mcp-proxy-server-name-listen-addr-url-server-agent-id-daemon-url"><code>mohar mcp-proxy --server &lt;name&gt; --listen &lt;addr&gt; --url &lt;server&gt; [--agent &lt;id&gt;] [--daemon &lt;url&gt;]</code><a class="headerlink" href="#mohar-mcp-proxy-server-name-listen-addr-url-server-agent-id-daemon-url" title="Permanent link">&para;</a></h2>
+<p>The same gate for an MCP server that speaks Streamable HTTP. Start the proxy, then give the MCP client the
+address it prints in place of the server's.</p>
+<div class="highlight"><pre><span></span><code><span class="gp">$ </span>mohar<span class="w"> </span>mcp-proxy<span class="w"> </span>--server<span class="w"> </span>files<span class="w"> </span>--listen<span class="w"> </span><span class="m">127</span>.0.0.1:7900<span class="w"> </span>--url<span class="w"> </span>http://127.0.0.1:3000/mcp
+<span class="go">listening on http://127.0.0.1:7900/mcp</span>
+</code></pre></div>
+<p>Tool calls are decided, refused and recorded as they are for a stdio server. A refused call is answered
+with HTTP 200 and a tool result with <code>isError: true</code>, so the model sees the reason. A body that isn't one
+readable JSON-RPC message is answered with HTTP 400 and a JSON-RPC error. Every POST is written again by
+the proxy from the message it decided on, with its own <code>Content-Length</code> and <code>Content-Type</code>.</p>
+<p>The client's other headers pass through, including <code>Authorization</code>, <code>Mcp-Session-Id</code> and
+<code>MCP-Protocol-Version</code>, so sessions and versions stay between the client and the server. If <code>Mcp-Method</code>
+names another method than the body, or <code>Mcp-Name</code> another tool, the request is refused with <code>-32020</code>
+(<code>HeaderMismatch</code>). GET and DELETE, which protocol versions before 2026-07-28 use for event streams and
+for ending a session, pass without a body. Answers are passed on as they arrive, event streams included,
+and a client that disconnects ends the request at the server too.</p>
+<p>Both ends stay on this machine. <code>--listen</code> takes a loopback address only, and <code>--url</code> must be <code>http://</code>
+and resolve to one, because without TLS the arguments and tokens would cross the network in the clear
+(HTTPS servers are #282). Requests whose <code>Host</code> isn't this machine, or whose <code>Origin</code> is a web page from
+elsewhere, get a 403. The proxy serves the one path in <code>--url</code>, up to 64 connections at once, requests up
+to 8 MiB, and refuses chunked or compressed request bodies. <code>--exit-on-stdin-eof</code> stops it when the
+process that started it closes the pipe.</p>
+<p><code>Mcp-Param-*</code> headers, which repeat tool arguments, pass through unchecked: the spec makes the server
+compare them with the body. A server that skips that check could act on an argument the daemon never saw.
+If the connection to the server breaks mid-answer and the client picks the stream up again with
+<code>Last-Event-ID</code>, the answer arrives on another request and no <code>host</code> outcome is recorded for the call.</p>
 
 
 
