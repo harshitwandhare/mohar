@@ -1,6 +1,6 @@
 # Mohar receipts, format version 1
 
-Spec version 1.11.0
+Spec version 1.12.0
 
 This document describes the receipts and checkpoints Mohar writes, apart from the Rust code, so a
 verifier can be written in any language. It covers receipt format `v: 1`. The reference implementation is
@@ -64,8 +64,12 @@ Rules for every receipt:
   fail. Inside `person`, `lesson` and `until` MUST be absent or set; `null` MUST fail. `person.wrong` MUST
   be absent or `true`; `false` MUST fail.
 - A key MUST NOT appear twice in one object. A verifier MUST fail a line that repeats one.
-- `seq`, `decision.level`, `verification.of` and `person.until` are non-negative integers. Writers MUST keep them below
-  2^53, so every RFC 8785 implementation writes them as plain digits.
+- `seq`, `decision.level`, `verification.of`, `verification.review_secs` and `person.until` are
+  integers from 0 to 2^53 - 1 (9007199254740991). Writers MUST keep them in that range, and a verifier
+  MUST fail a receipt where one is outside it. RFC 8785 writes numbers as 64-bit floats, so past 2^53 - 1
+  two integers can share one spelling, and libraries disagree on which of them still have a canonical
+  form: some refuse them all, some still write the ones that survive a round trip through a float, such
+  as 2^53. The rule doesn't depend on which library a verifier uses.
 - `ts` is recorded, not checked. Nothing in this format proves when a receipt was written; the checkpoints
   published outside the machine (section 6) bound it in time.
 
@@ -78,6 +82,8 @@ says.
 - The **signed bytes** are the canonical bytes of the receipt with the `sig` key removed. `sig` MUST be an
   Ed25519 signature ([RFC 8032](https://www.rfc-editor.org/rfc/rfc8032)) over them.
 - The **hash** of a receipt is SHA-256 over its canonical bytes with `sig` included.
+- A receipt or checkpoint holding an integer past 2^53 - 1 (section 2) has no canonical bytes here, so it
+  has no hash and its signature can't verify, whatever bytes it was signed over.
 
 ## 4. Chain
 
@@ -184,7 +190,7 @@ A checkpoint is a signed statement that the log held `count` receipts and that t
 | Key | Type | Meaning |
 |---|---|---|
 | `v` | integer | MUST be `1`. |
-| `count` | integer | How many receipts the log held. |
+| `count` | integer | How many receipts the log held, from 0 to 2^53 - 1. |
 | `head` | hash | Hash of the receipt at position `count - 1`. |
 | `ts` | timestamp | When it was signed. |
 | `sig` | signature | Ed25519 over the canonical bytes of the checkpoint without `sig`. |
@@ -287,7 +293,8 @@ Every version is listed in [the changelog](../CHANGELOG.md) under the crate rele
   the wrong start, conflicting checkpoints, a misnamed file). Since 1.2.0 it has a log with a person
   receipt (section 5.1) and three that add a null or unknown key to one after it was signed. Since 1.10.0
   it has a refusal that says `wrong`, and refusals with `wrong` changed, removed or added as `false`
-  after signing. Since 1.11.0 it has a person receipt that withdraws a lesson.
+  after signing. Since 1.11.0 it has a person receipt that withdraws a lesson. Since 1.12.0 it has a receipt holding
+  2^53, signed over its plain JSON, which must reach no level.
 
 The Rust tests regenerate both files from fixed seeds and check every case with the Rust verifier;
 `check.py` checks the same files in CI and must agree.

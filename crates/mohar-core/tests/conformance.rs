@@ -607,7 +607,29 @@ fn cases() -> Vec<Value> {
     out.extend(timed_out_cases());
     out.extend(rechecked_cases());
     out.extend(refused_wrong_cases());
+    out.push(past_the_safe_range_case(&good, &checkpoints));
     out
+}
+
+/// Spec 1.12.0: receipt 3's `verification.of` becomes 2^53 and the receipt is signed again over its
+/// plain JSON with sorted keys, as a writer that skips the range rule would. Some RFC 8785 libraries
+/// still write 2^53, since it survives a round trip through a float, so only the range rule fails it.
+fn past_the_safe_range_case(good: &[Receipt], checkpoints: &[Checkpoint]) -> Value {
+    let mut c = case(
+        "integer-past-the-safe-range",
+        "Receipt 3's verification.of is 2^53, one past the largest integer a receipt may hold, and it is signed with the log's key over its JSON with sorted keys and no spaces. The published checkpoint covers only receipts 0 and 1.",
+        0,
+        &SEED,
+        Some(&SEED),
+        good,
+        &checkpoints[..1],
+    );
+    let r = c["receipts"][3].as_object_mut().expect("receipt");
+    r["verification"]["of"] = json!(1u64 << 53);
+    r.remove("sig");
+    let msg = serde_json::to_vec(&r).expect("json");
+    r.insert("sig".into(), json!(signature(&SEED, &msg)));
+    c
 }
 
 /// Spec 1.8.0: a second person's re-check of an accept, and the ways to alter it.
@@ -1269,7 +1291,7 @@ fn level_on_disk(case: &Value) -> u8 {
 fn build() -> Value {
     json!({
         "format": "mohar receipts v1 conformance",
-        "spec": "spec/receipts-v1.md, spec version 1.11.0",
+        "spec": "spec/receipts-v1.md, spec version 1.12.0",
         "notes": "Seeds are bytes 0x00..0x1f (the log's key) and 0x20..0x3f (another key), for testing only. Each case is a log: log_key is public.key in the log directory, pinned_key is the key the verifier was given some other way (null if none), published_checkpoints were kept outside the machine. A rotated log also has segments (file name under segments/ and its receipts, oldest first) and local_checkpoints (checkpoints.jsonl in the log directory); receipts is then receipts.jsonl. A verifier must report expect_level. Level 3 has no cases yet.",
         "cases": cases(),
     })

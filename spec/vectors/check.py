@@ -67,11 +67,22 @@ def known_fields(r):
     return all(set(r[part]) <= FIELDS[part] for part in FIELDS if part and part in r)
 
 
+def safe_ints(r):
+    """Section 2: seq, decision.level, verification.of, verification.review_secs and person.until are
+    integers from 0 to 2**53 - 1. Past that, RFC 8785 libraries don't agree on a canonical form."""
+    v, p = r.get("verification", {}), r.get("person", {})
+    ints = [r.get("seq"), r.get("decision", {}).get("level")]
+    ints += [d[k] for d, k in ((v, "of"), (v, "review_secs"), (p, "until")) if k in d]
+    return all(type(n) is int and 0 <= n < 2**53 for n in ints)
+
+
 def chain_ok(receipts, pub, start=0, prev=GENESIS):
     """Level 1: each receipt is version 1, in position, linked to the one before, and signed. A log
     whose older segments were archived starts at `start`, after the head a checkpoint vouched for."""
     for i, r in enumerate(receipts, start):
-        if not known_fields(r) or (r.get("v"), r.get("seq")) != (1, i) or r.get("prev") != prev:
+        if not known_fields(r) or not safe_ints(r):
+            return False
+        if (r.get("v"), r.get("seq")) != (1, i) or r.get("prev") != prev:
             return False
         if type(r["v"]) is not int or type(r["seq"]) is not int:
             return False
@@ -86,6 +97,8 @@ def checkpoints_ok(checkpoints, receipts, pub, start=0):
     archived, so checkpoints for them can only be checked for their signature."""
     for c in checkpoints:
         if set(c) - CHECKPOINT_FIELDS or c.get("v") != 1 or not signed(pub, c):
+            return False
+        if type(c.get("count")) is not int or not 0 <= c["count"] < 2**53:
             return False
         n = c["count"]
         if n > start and (start + len(receipts) < n or digest(receipts[n - 1 - start]) != c["head"]):

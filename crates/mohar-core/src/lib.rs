@@ -336,26 +336,29 @@ fn signing_bytes(r: &Receipt) -> Result<Vec<u8>, Error> {
     canonical_with(r, false)
 }
 
-/// Largest integer RFC 8785 writes as plain digits; beyond it the number formatting is subtle, so
-/// the general serializer handles those receipts.
-const MAX_PLAIN_INT: u64 = 1 << 53;
+/// Largest integer a receipt, checkpoint or lesson may hold: 2^53 - 1. RFC 8785 writes numbers as
+/// 64-bit floats, so past it two integers can share one spelling. Anything holding a larger one has no
+/// canonical form, so it can't be signed or hashed and never verifies (spec section 2).
+pub const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+
+/// Refuses any integer past [`MAX_SAFE_INTEGER`]. serde_jcs 0.4 still writes the ones that survive a
+/// round trip through a float (2^53 does), so the signing code checks before it asks serde_jcs.
+pub(crate) fn safe_integers(ints: &[Option<u64>]) -> Result<(), Error> {
+    if ints.iter().flatten().any(|&n| n > MAX_SAFE_INTEGER) {
+        return Err(Error::Canonical(format!(
+            "integer past {MAX_SAFE_INTEGER} (2^53 - 1)"
+        )));
+    }
+    Ok(())
+}
 
 fn canonical_with(r: &Receipt, with_sig: bool) -> Result<Vec<u8>, Error> {
-    if r.seq > MAX_PLAIN_INT
-        || r.verification
-            .as_ref()
-            .is_some_and(|v| v.of > MAX_PLAIN_INT)
-        || r.person
-            .as_ref()
-            .and_then(|p| p.until)
-            .is_some_and(|u| u > MAX_PLAIN_INT)
-    {
-        let mut copy = r.clone();
-        if !with_sig {
-            copy.sig.clear();
-        }
-        return serde_jcs::to_vec(&copy).map_err(|e| Error::Canonical(e.to_string()));
-    }
+    safe_integers(&[
+        Some(r.seq),
+        r.verification.as_ref().map(|v| v.of),
+        r.verification.as_ref().and_then(|v| v.review_secs),
+        r.person.as_ref().and_then(|p| p.until),
+    ])?;
     Ok(fast_canonical(r, with_sig))
 }
 
@@ -591,7 +594,7 @@ fn check_signature(r: &Receipt, key: &VerifyingKey) -> bool {
     let Ok(bytes) = <[u8; 64]>::try_from(raw.as_slice()) else {
         return false;
     };
-    // Encoding a parsed receipt has no failing input today; if one appears, it doesn't verify.
+    // A receipt with an integer past 2^53 - 1 has no canonical form, so it never verifies.
     let Ok(msg) = signing_bytes(r) else {
         return false;
     };
@@ -713,9 +716,11 @@ pub fn verify(receipts: &[Receipt], key: &VerifyingKey) -> Result<(), ChainBreak
 #[allow(clippy::expect_used)]
 mod tests {
     use super::{
-        Action, Agent, BreakKind, ChainVerifier, Decision, Person, Prechecked, Receipt, SigningKey,
-        Verification, action_sha256, canonical, hex, signing_bytes, unhex,
+        Action, Agent, BreakKind, ChainVerifier, Decision, Entry, MAX_SAFE_INTEGER, Person,
+        Prechecked, Receipt, SIG_PREFIX, SigningKey, Verification, action_sha256, canonical,
+        check_signature, hex, receipt_hash, seal, signing_bytes, unhex,
     };
+    use ed25519_dalek::Signer;
     use proptest::prelude::*;
 
     /// Strings that reach every escaping branch: control characters, quotes and backslashes mixed
@@ -731,6 +736,16 @@ mod tests {
             0..24,
         )
         .prop_map(String::from_iter)
+    }
+
+    /// Integers from the whole safe range, both edges of it, and past it.
+    fn int() -> impl Strategy<Value = u64> {
+        prop_oneof![
+            8 => 0..=MAX_SAFE_INTEGER,
+            1 => Just(MAX_SAFE_INTEGER),
+            1 => Just(MAX_SAFE_INTEGER + 1),
+            1 => (MAX_SAFE_INTEGER + 1)..=u64::MAX,
+        ]
     }
 
     fn receipt(
@@ -767,31 +782,44 @@ mod tests {
 
     proptest! {
         /// The template canonicaliser writes exactly what the general RFC 8785 serializer does, for
-        /// any strings (control characters, quotes, backslashes, non-ASCII) and any integers.
+        /// any strings (control characters, quotes, backslashes, non-ASCII) and any integer up to
+        /// 2^53 - 1. A receipt with any larger integer is refused by both.
         #[test]
         fn fast_canonical_matches_serde_jcs(
             s in proptest::array::uniform8(text()),
-            n in (any::<u32>(), any::<u64>(), any::<u8>()),
+            n in (any::<u32>(), int(), any::<u8>()),
             sig in prop_oneof![Just(String::new()), text()],
-            verification in proptest::option::of((text(), text(), any::<u64>(), text(), proptest::option::of(any::<u64>()), proptest::option::of(text()))
+            verification in proptest::option::of((text(), text(), int(), text(), proptest::option::of(int()), proptest::option::of(text()))
                 .prop_map(|(evidence_sha256, kind, of, result, review_secs, reviewer)| Verification { evidence_sha256, kind, of, result, review_secs, reviewer })),
             review in any::<bool>(),
             to in proptest::collection::vec(text(), 0..3),
-            person in proptest::option::of((text(), text(), proptest::option::of(text()), proptest::option::of(any::<u64>()), any::<bool>())
+            person in proptest::option::of((text(), text(), proptest::option::of(text()), proptest::option::of(int()), any::<bool>())
                 .prop_map(|(act, by, lesson, until, wrong)| Person { act, by, lesson, until, wrong })),
         ) {
             let mut r = receipt(s, n, sig, verification);
             r.decision.review = review;
             r.decision.to = to;
             r.person = person;
-            let general = serde_jcs::to_vec(&r).expect("jcs");
-            prop_assert_eq!(canonical(&r).expect("fast"), general);
             let mut unsigned = r.clone();
             unsigned.sig.clear();
-            prop_assert_eq!(
-                signing_bytes(&r).expect("fast"),
-                serde_jcs::to_vec(&unsigned).expect("jcs")
-            );
+            let ints = [
+                Some(r.seq),
+                r.verification.as_ref().map(|v| v.of),
+                r.verification.as_ref().and_then(|v| v.review_secs),
+                r.person.as_ref().and_then(|p| p.until),
+            ];
+            // serde_jcs still writes some of these (2^53 survives a float round trip); Mohar doesn't.
+            if ints.iter().flatten().any(|&i| i > MAX_SAFE_INTEGER) {
+                prop_assert!(canonical(&r).is_err());
+                prop_assert!(signing_bytes(&r).is_err());
+                prop_assert!(receipt_hash(&r).is_err());
+            } else {
+                prop_assert_eq!(canonical(&r).expect("fast"), serde_jcs::to_vec(&r).expect("jcs"));
+                prop_assert_eq!(
+                    signing_bytes(&r).expect("fast"),
+                    serde_jcs::to_vec(&unsigned).expect("jcs")
+                );
+            }
         }
     }
 
@@ -843,6 +871,82 @@ mod tests {
                 canonical(&r).expect("fast"),
                 serde_jcs::to_vec(&r).expect("jcs")
             );
+        }
+    }
+
+    /// An outcome receipt by a person, so every integer field is present.
+    fn entry_with(n: u64, field: usize) -> Entry {
+        let at = |i| if i == field { n } else { 7 };
+        Entry {
+            ts: "2026-12-15T10:00:00.000Z".into(),
+            agent_id: "agent:test/1".into(),
+            action: Action {
+                capability: "fs.edit.docs".into(),
+                tool: "Edit".into(),
+                target: "docs/a.md".into(),
+                args_sha256: "c41b77d0".into(),
+            },
+            decision: Decision {
+                result: "allow".into(),
+                level: 1,
+                by: "score".into(),
+                review: false,
+                to: Vec::new(),
+            },
+            verification: Some(Verification {
+                evidence_sha256: "5d41".into(),
+                kind: "human".into(),
+                of: at(1),
+                result: "pass".into(),
+                review_secs: Some(at(2)),
+                reviewer: Some("human:7f3a09c2".into()),
+            }),
+            person: Some(Person {
+                act: "extend".into(),
+                by: "human:7f3a09c2".into(),
+                lesson: None,
+                until: Some(at(3)),
+                wrong: false,
+            }),
+        }
+    }
+
+    /// `seq`, `verification.of`, `verification.review_secs` and `person.until` past 2^53 - 1: the
+    /// receipt can't be signed, has no hash, and one signed over its plain JSON doesn't verify.
+    #[test]
+    fn a_receipt_with_an_integer_past_the_safe_range_never_verifies() {
+        let key = SigningKey::generate().expect("key");
+        let vk = key.verifying_key();
+        for field in 0..4 {
+            let seq = |n| if field == 0 { n } else { 3 };
+            let at_edge = seal(
+                &key,
+                seq(MAX_SAFE_INTEGER),
+                "sha256:00".into(),
+                entry_with(MAX_SAFE_INTEGER, field),
+            )
+            .expect("2^53 - 1 is still safe");
+            assert!(check_signature(&at_edge, &vk), "field {field}");
+            assert!(receipt_hash(&at_edge).is_ok(), "field {field}");
+
+            let past = MAX_SAFE_INTEGER + 1;
+            let entry = entry_with(past, field);
+            assert!(
+                seal(&key, seq(past), "sha256:00".into(), entry.clone()).is_err(),
+                "field {field}"
+            );
+
+            // A writer that skips the rule signs the JSON it would have written.
+            let mut forged = at_edge.clone();
+            forged.seq = seq(past);
+            forged.verification = entry.verification;
+            forged.person = entry.person;
+            forged.sig.clear();
+            let plain =
+                serde_json::to_vec(&serde_json::to_value(&forged).expect("value")).expect("json");
+            forged.sig = format!("{SIG_PREFIX}{}", hex(&key.0.sign(&plain).to_bytes()));
+            assert!(!check_signature(&forged, &vk), "field {field}");
+            assert!(receipt_hash(&forged).is_err(), "field {field}");
         }
     }
 

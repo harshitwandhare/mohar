@@ -296,7 +296,7 @@ pub(crate) fn args_sha256(args: &Value) -> Result<String, String> {
                 .to_string(),
         );
     }
-    // serde_jcs 0.2 has no error left to give here; if a later version does, the call is denied.
+    // `exact` refused what serde_jcs would; anything else it refuses is denied too.
     let bytes = serde_jcs::to_vec(args)
         .map_err(|e| format!("can't write the arguments as canonical JSON ({e})"))?;
     Ok(sha256_hex(&bytes))
