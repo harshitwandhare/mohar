@@ -7,6 +7,16 @@ receipt format; each such change is called out.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-15
+
+The first published build of 0.4. v0.4.0 was tagged, but its release build asked for a macOS 14
+machine, which GitHub Actions no longer has, so nothing was published. Everything listed under 0.4.0
+below ships in this release.
+
+### Fixed
+
+- The Apple Silicon release is built on macOS 15 (#280).
+
 ### Added
 
 - `mohar mcp-proxy --listen <addr> --url <server>` puts the daemon in front of an MCP server that speaks
@@ -15,7 +25,7 @@ receipt format; each such change is called out.
   message it decided on, and refuses `Mcp-Method` and `Mcp-Name` headers that disagree with it. Both ends
   are loopback only; HTTPS servers come later (#282).
 
-## [0.4.0] - 2026-12-14
+## [0.4.0] - 2026-12-14 (tagged, never published)
 
 ### Security
 
@@ -332,7 +342,8 @@ The first release: a signed, hash-chained receipt log and the `mohar` command li
   line-coverage floor on every pull request; branch protection on `main`; release tags limited to
   admins; release artefacts carry GitHub build attestations.
 
-[Unreleased]: https://github.com/harshitwandhare/mohar/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/harshitwandhare/mohar/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/harshitwandhare/mohar/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/harshitwandhare/mohar/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/harshitwandhare/mohar/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/harshitwandhare/mohar/compare/v0.1.0...v0.2.0
