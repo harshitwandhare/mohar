@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ed25519_dalek::{Signature, Signer, Verifier};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, SigningKey, VERSION, VerifyingKey, hex, unhex};
+use crate::{Error, SigningKey, VERSION, VerifyingKey, hex, safe_integers, unhex};
 
 const SIG_PREFIX: &str = "ed25519:";
 
@@ -54,6 +54,7 @@ pub enum LessonError {
 }
 
 fn signing_bytes(l: &Lesson) -> Result<Vec<u8>, Error> {
+    safe_integers(&[Some(l.at)])?;
     let mut unsigned = l.clone();
     unsigned.sig.clear();
     serde_jcs::to_vec(&unsigned).map_err(|e| Error::Canonical(e.to_string()))
@@ -78,7 +79,7 @@ pub fn signature_ok(lesson: &Lesson, key: &VerifyingKey) -> bool {
     let Ok(bytes) = <[u8; 64]>::try_from(raw.as_slice()) else {
         return false;
     };
-    // Encoding a lesson has no failing input today; if one appears, the signature can't be checked.
+    // A lesson with an integer past 2^53 - 1 has no canonical form, so it never verifies.
     let Ok(msg) = signing_bytes(lesson) else {
         return false;
     };

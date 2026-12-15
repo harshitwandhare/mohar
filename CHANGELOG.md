@@ -7,6 +7,16 @@ receipt format; each such change is called out.
 
 ## [Unreleased]
 
+### Security
+
+- A receipt, checkpoint or lesson holding an integer past 2^53 - 1 can no longer be signed, and one
+  signed anyway never verifies (#273, receipt spec 1.12.0). Before this, `verification.review_secs` past
+  that limit was written as plain digits while the other fields went through serde_jcs, and a checkpoint
+  or lesson could be signed with any such number. serde_jcs is now 0.4.0; it refuses most of these
+  integers but still writes the ones that survive a round trip through a float, such as 2^53, so Mohar
+  checks the range itself. No receipt Mohar can write changes, since a log would need 2^53 receipts
+  before `seq` reached the limit.
+
 ## [0.4.1] - 2026-12-15
 
 The first published build of 0.4. v0.4.0 was tagged, but its release build asked for a macOS 14

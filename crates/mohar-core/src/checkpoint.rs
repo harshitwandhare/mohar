@@ -6,7 +6,9 @@
 use ed25519_dalek::{Signature, Signer, Verifier};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Receipt, SigningKey, VERSION, VerifyingKey, hex, receipt_hash, unhex};
+use crate::{
+    Error, Receipt, SigningKey, VERSION, VerifyingKey, hex, receipt_hash, safe_integers, unhex,
+};
 
 const SIG_PREFIX: &str = "ed25519:";
 
@@ -63,6 +65,7 @@ pub enum CheckpointBreak {
 }
 
 fn signing_bytes(c: &Checkpoint) -> Result<Vec<u8>, Error> {
+    safe_integers(&[Some(c.count)])?;
     let mut unsigned = c.clone();
     unsigned.sig.clear();
     serde_jcs::to_vec(&unsigned).map_err(|e| Error::Canonical(e.to_string()))
@@ -94,7 +97,7 @@ fn signature_ok(c: &Checkpoint, key: &VerifyingKey) -> bool {
     let Ok(bytes) = <[u8; 64]>::try_from(raw.as_slice()) else {
         return false;
     };
-    // Encoding a checkpoint has no failing input today; if one appears, the signature can't be checked.
+    // A checkpoint with an integer past 2^53 - 1 has no canonical form, so it never verifies.
     let Ok(msg) = signing_bytes(c) else {
         return false;
     };
@@ -124,8 +127,8 @@ pub fn verify_checkpoints(
             });
         }
         let seq = c.count - 1;
-        // The length check above means the receipt is there. Hashing a parsed receipt has no
-        // failing input today; if one appears, the checkpoint can't be confirmed and fails.
+        // The length check above means the receipt is there. A receipt with an integer past
+        // 2^53 - 1 has no hash, so the checkpoint can't be confirmed and fails.
         match receipts.get(seq as usize).map(receipt_hash) {
             Some(Ok(h)) if h == c.head => {}
             Some(Ok(_)) => return Err(CheckpointBreak::HeadMismatch { checkpoint, seq }),
@@ -220,5 +223,40 @@ impl CheckpointWatcher {
             );
         }
         self.first_break.map_or(Ok(()), |(_, b)| Err(b))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use super::{Checkpoint, CheckpointBreak, SIG_PREFIX, sign, signature_ok, verify_checkpoints};
+    use crate::{MAX_SAFE_INTEGER, SigningKey, hex};
+    use ed25519_dalek::Signer;
+
+    /// A checkpoint whose `count` is past 2^53 - 1 has no canonical form: it can't be signed, and one
+    /// signed over its plain JSON doesn't verify.
+    #[test]
+    fn a_checkpoint_with_an_integer_past_the_safe_range_never_verifies() {
+        let key = SigningKey::generate().expect("key");
+        let vk = key.verifying_key();
+        let head = || "sha256:00".to_string();
+        let ts = || "2026-12-15T10:00:00.000Z".to_string();
+
+        let edge = sign(&key, MAX_SAFE_INTEGER, head(), ts()).expect("2^53 - 1 is still safe");
+        assert!(signature_ok(&edge, &vk));
+        assert!(sign(&key, MAX_SAFE_INTEGER + 1, head(), ts()).is_err());
+
+        let mut forged = Checkpoint {
+            count: MAX_SAFE_INTEGER + 1,
+            sig: String::new(),
+            ..edge
+        };
+        let plain = serde_json::to_vec(&forged).expect("json");
+        forged.sig = format!("{SIG_PREFIX}{}", hex(&key.0.sign(&plain).to_bytes()));
+        assert!(!signature_ok(&forged, &vk));
+        assert_eq!(
+            verify_checkpoints(&[forged], &[], &vk),
+            Err(CheckpointBreak::BadSignature { checkpoint: 0 })
+        );
     }
 }
