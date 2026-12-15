@@ -693,3 +693,28 @@ test('the receipt fills its tile and no tile on the board leaves a hole', async 
     expect(Math.abs(gaps), `at ${width}px the tiles cover the board`).toBeLessThan(0.01);
   }
 });
+
+test('the approval terminal keeps every line on one row, breaking only where it is narrow', async ({ page }) => {
+  for (const width of [320, 375, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const { rows, lines, breaks } = await page.evaluate(() => {
+      const pre = document.querySelector('.mosaic-term pre');
+      const half = parseFloat(getComputedStyle(pre).lineHeight) / 2;
+      // Every row of text the browser drew, by its top edge; blank lines draw nothing.
+      const tops = [];
+      const walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) {
+          if (r.width > 0 && !tops.some(t => Math.abs(t - r.top) < half)) tops.push(r.top);
+        }
+      }
+      const shown = [...pre.querySelectorAll('.nb')].filter(e => getComputedStyle(e).display !== 'none');
+      return { rows: tops.length, lines: pre.innerText.split('\n').filter(l => l.trim()).length, breaks: shown.length };
+    });
+    expect(rows, `at ${width}px no terminal line wraps`).toBe(lines);
+    if (width >= 768) expect(breaks, `at ${width}px the terminal needs no extra breaks`).toBe(0);
+  }
+});
