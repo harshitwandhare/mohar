@@ -446,3 +446,30 @@ fn a_release_does_not_bring_a_withdrawn_lesson_back() {
     book.release(A);
     assert_eq!(findings(&book, A, "db.migrate"), ["honest"]);
 }
+
+/// A lesson whose `at` is past 2^53 - 1 has no canonical form: it can't be signed, and one signed over
+/// its plain JSON doesn't verify.
+#[test]
+fn a_lesson_with_an_integer_past_the_safe_range_never_verifies() {
+    use ed25519_dalek::Signer;
+    use mohar_core::MAX_SAFE_INTEGER;
+    use mohar_core::lessons::signature_ok;
+
+    let vk = key().verifying_key();
+    let edge = signed(A, "db.migrate", MAX_SAFE_INTEGER, "edge");
+    assert!(signature_ok(&edge, &vk));
+
+    let past = lesson(A, "db.migrate", MAX_SAFE_INTEGER + 1, "past");
+    assert!(sign(&key(), past.clone()).is_err());
+
+    let plain = serde_json::to_vec(&past).expect("json");
+    let sig = ed25519_dalek::SigningKey::from_bytes(&[7; 32]).sign(&plain);
+    let hex: String = sig.to_bytes().iter().map(|b| format!("{b:02x}")).collect();
+    let forged = Lesson {
+        sig: format!("ed25519:{hex}"),
+        ..past
+    };
+    assert!(!signature_ok(&forged, &vk));
+    let mut book = Book::new(vk);
+    assert_eq!(book.add(forged), Err(LessonError::BadSignature));
+}
