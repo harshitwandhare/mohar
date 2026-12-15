@@ -9,7 +9,7 @@
       "name": "mohar",
       "source": "./integrations/claude-code",
       "description": "Every tool call asks the local Mohar daemon first: allowed, sent to you, or denied, with a signed receipt for each decision. Denies when the daemon isn't running.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "license": "Apache-2.0",
       "homepage": "https://mohar-liard.vercel.app"
     }

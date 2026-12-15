@@ -46,7 +46,7 @@ Mohar is early, and this table is kept honest.
 | Hourly question budgets, unanswered questions that move up the chain, batch answers, sampled re-checks, reporting lines from a SCIM export | Released in 0.4 |
 | `mohar mcp-proxy` for stdio MCP servers | Released in 0.4 |
 | Benchmark of the trust rules on simulated agents, with a [write-up](docs/benchmark.md) | Released in 0.4 |
-| `mohar mcp-proxy` for MCP servers over HTTP on the same machine | On main, next release |
+| `mohar mcp-proxy` for MCP servers over HTTP on the same machine | Released in 0.4.1 |
 | More host adapters, MCP servers over HTTPS | Designed in [docs/design.md](docs/design.md), being built ([roadmap](docs/ROADMAP.md)) |
 
 Nothing here is production-ready yet.

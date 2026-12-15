@@ -509,7 +509,7 @@ test('the integrations board shows which ones ship and which are planned', async
   await expect(tiles).toHaveCount(8);
   const shipped = page.locator('.fit-tile.ships');
   await expect(shipped.locator('span:first-child')).toHaveText(['Claude Code hooks', 'MCP servers']);
-  await expect(shipped.locator('.fit-state')).toHaveText(['Ships today', 'Ships today, stdio only']);
+  await expect(shipped.locator('.fit-state')).toHaveText(['Ships today', 'Ships today, stdio and local HTTP']);
   const planned = page.locator('.fit-tile:not(.ships)');
   await expect(planned.locator('.fit-state')).toHaveText(Array(6).fill('Planned'));
   // A tile may say it ships only once the changelog names the work under a released version.
