@@ -2537,12 +2537,19 @@ mod tests {
         );
     }
 
-    /// Feed `send` to `read_request` over a real loopback connection. Each part is written after a
-    /// short pause; `close` shuts the client's side once everything is sent.
-    fn read(send: &[&[u8]], close: bool) -> Result<(String, Vec<u8>), Failure> {
+    /// Read timeout for requests expected to finish or be refused without waiting. Long enough that
+    /// a stalled runner can't turn the answer into a 408.
+    const PATIENT: Duration = Duration::from_secs(10);
+    /// Read timeout for the cases that are meant to end in a 408.
+    const IMPATIENT: Duration = Duration::from_millis(200);
+
+    /// Feed `send` to `read_request` over a real loopback connection, reading with `timeout`. Each
+    /// part is written after a short pause; `close` shuts the client's side once everything is sent.
+    fn read(send: &[&[u8]], close: bool, timeout: Duration) -> Result<(String, Vec<u8>), Failure> {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let addr = listener.local_addr().expect("addr");
         let parts: Vec<Vec<u8>> = send.iter().map(|p| p.to_vec()).collect();
+        let (done, server_done) = std::sync::mpsc::channel::<()>();
         let client = std::thread::spawn(move || {
             let mut c = TcpStream::connect(addr).expect("connect");
             for part in parts {
@@ -2554,14 +2561,14 @@ mod tests {
             if close {
                 let _ = c.shutdown(std::net::Shutdown::Write);
             }
-            // Hold the connection open until the server has given up on it.
-            std::thread::sleep(Duration::from_millis(400));
+            // Hold the connection open until the server has finished with it, however long that
+            // takes, so a slow server never sees an end of stream it wasn't sent.
+            let _ = server_done.recv();
         });
         let (mut server, _) = listener.accept().expect("accept");
-        server
-            .set_read_timeout(Some(Duration::from_millis(200)))
-            .expect("timeout");
+        server.set_read_timeout(Some(timeout)).expect("timeout");
         let got = read_request(&mut server);
+        let _ = done.send(());
         client.join().expect("client");
         got
     }
@@ -2575,14 +2582,16 @@ mod tests {
 
     #[test]
     fn a_body_that_arrives_in_pieces_is_read_whole() {
-        let (path, body) = read(&[&head(4), b"ab", b"cd"], false).expect("complete request");
+        let (path, body) =
+            read(&[&head(4), b"ab", b"cd"], false, PATIENT).expect("complete request");
         assert_eq!(path, "/v1/decide");
         assert_eq!(body, b"abcd");
     }
 
     #[test]
     fn requests_that_break_the_framing_are_refused() {
-        let err = |send: &[&[u8]], close| read(send, close).expect_err("must be refused");
+        let err = |send: &[&[u8]], close| read(send, close, PATIENT).expect_err("must be refused");
+        let slow = |send: &[&[u8]]| read(send, false, IMPATIENT).expect_err("must time out");
         let huge = vec![b'a'; MAX_HEAD + 2048];
         assert_eq!(err(&[&huge], false).0, 431);
         assert_eq!(
@@ -2590,7 +2599,7 @@ mod tests {
             (400, "connection closed before the request was complete")
         );
         assert_eq!(
-            err(&[b"POST /v1/decide HTTP/1.1\r\n"], false),
+            slow(&[b"POST /v1/decide HTTP/1.1\r\n"]),
             (408, "timed out reading the request")
         );
         assert_eq!(
@@ -2616,7 +2625,7 @@ mod tests {
             (400, "connection closed before the body was complete")
         );
         assert_eq!(
-            err(&[&head(10), b"ab"], false),
+            slow(&[&head(10), b"ab"]),
             (408, "timed out reading the body")
         );
     }
