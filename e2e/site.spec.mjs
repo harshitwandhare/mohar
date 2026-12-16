@@ -503,6 +503,28 @@ test('the closing section gives both installs and a way to try it with a team', 
   await expect(cta.locator('a[href$="issues/new?template=try.yml"]')).toHaveCount(1);
 });
 
+// The two plain tiles beside the closing block only work as side panels. Stacked under it on a
+// narrow screen they read as empty cards, right above the footer's own row of blocks.
+test('the closing block keeps its side tiles only where they sit beside it', async ({ page }) => {
+  for (const [width, beside] of [[1440, true], [901, true], [900, false], [768, false], [390, false]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const main = await page.locator('.cta-main').boundingBox();
+    const flanks = page.locator('.cta-flank');
+    await expect(flanks).toHaveCount(2);
+    for (let i = 0; i < 2; i++) {
+      const box = await flanks.nth(i).boundingBox();
+      if (!beside) {
+        expect(box, `${width}px flank ${i}`).toBeNull();
+        continue;
+      }
+      expect(box, `${width}px flank ${i}`).not.toBeNull();
+      expect(box.height, `${width}px flank ${i}`).toBeCloseTo(main.height, 0);
+      expect(box.y, `${width}px flank ${i}`).toBeCloseTo(main.y, 0);
+    }
+  }
+});
+
 test('the integrations board shows which ones ship and which are planned', async ({ page }) => {
   await page.goto('/');
   const tiles = page.locator('.fit-tile');
