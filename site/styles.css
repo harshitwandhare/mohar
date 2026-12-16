@@ -314,9 +314,8 @@ figcaption { color: var(--soft); font-size: var(--s-small); margin-top: 10px; }
 .button.quiet.on-seal { color: var(--seal-ink); background: #a92a24; }
 .button.quiet.on-seal:hover { background: #8f231e; }
 @media (max-width: 900px) {
-  .cta-row { grid-template-columns: 1fr 1fr; }
-  .cta-main { grid-column: 1 / -1; order: -1; }
-  .cta-flank { height: 140px; }
+  .cta-row { grid-template-columns: minmax(0, 1fr); }
+  .cta-flank { display: none; }
 }
 
 /* Footer: the name built from blocks of different heights, then plain link columns. */
