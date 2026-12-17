@@ -1,0 +1,21 @@
+{
+  "about": "Tool arguments and the SHA-256 of their RFC 8785 form, as `mohar hook` computes it. A null sha256 means the arguments must be refused. The Rust test hook::tests::adk_vectors_match checks this file against args_sha256, and the Go plugin's tests check it against its own hashing.",
+  "cases": [
+    {"name": "empty", "args": {}, "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"},
+    {"name": "path", "args": {"file_path": "src/main.rs", "content": "fn main() {}\n"}, "sha256": "f01dc721e666c5782ba6fbb5e7d67c3aed6480f8e8e5a6af8cb59f82fef1c30e"},
+    {"name": "key order by UTF-16 code units", "args": {"\ue000": 1, "\ud83d\ude00": 2, "a": 3, "B": 4, "\u00e9": 5}, "sha256": "73c51893ac21e7e051cf61e3de138609220c5ac00d7fd77c35f11be9ff65947c"},
+    {"name": "nested", "args": {"z": [1, "two", null, true, false, {"y": {}, "x": []}], "a": {"c": 1, "b": 2}}, "sha256": "c238ac34c1dc7ad2567c2b943534586b6f4fdd04f01a1c909b86c47d8a510a59"},
+    {"name": "string escapes", "args": {"s": "quote \" backslash \\ slash / tab \t nl \n cr \r ff \f bs \b nul \u0000 us \u001f del \u007f ls \u2028 lt < amp &"}, "sha256": "a50f44b7be3bdba7cc237f4c7872e85e412163993a30fe5c3b30b92a02dd3a05"},
+    {"name": "non-ASCII", "args": {"\u092e\u094b\u0939\u0930": "seal \ud83d\udd0f"}, "sha256": "190308f1e986ef7362274b3f98ef4044b95635aa5fde7474f305f37a6426e7a5"},
+    {"name": "integers", "args": {"a": 0, "b": -1, "c": 42, "d": 9007199254740991, "e": -9007199254740991, "f": 1000000000000000}, "sha256": "6d5b415995cc40bb1c751f815a8c13399afb3ef5f104c944b74a9e98666ce020"},
+    {"name": "negative zero", "args": {"n": -0, "m": -0.0}, "sha256": "c0705b8b7c5dbbb0343b7cb7e9d4a2b070ea09235aef6fcd2db95285edf17329"},
+    {"name": "fractions", "args": {"a": 0.1, "b": 123.456, "c": -2.5, "d": 1.0, "e": 100.0, "f": 0.30000000000000004}, "sha256": "4457393aefc96f1e1798ae3e46d0951c710a3b911c122fb3e40b6ddc187b2eae"},
+    {"name": "exponents", "args": {"a": 1e-7, "b": 1.5e-7, "c": 0.000001, "d": 1e15, "e": 1E2, "f": 5e-324, "g": 2.2250738585072014e-308}, "sha256": "2e259e7fe8ebf87f83e8555cf7f8da62f923da385dfaa143d16e3bfafa82d883"},
+    {"name": "largest safe as a float", "args": {"n": 9007199254740991.0}, "sha256": "e1da48c6a6089f06ecb4e0a2259e658e3786b2420f52baccdf929ec6460d7b41"},
+    {"name": "past 2^53 - 1", "args": {"n": 9007199254740992}, "sha256": null},
+    {"name": "below -(2^53 - 1)", "args": {"n": -9007199254740992}, "sha256": null},
+    {"name": "past the safe range inside an array", "args": {"ids": [1, 2, 18446744073709551615]}, "sha256": null},
+    {"name": "large float", "args": {"n": 1e300}, "sha256": null},
+    {"name": "rounds past the safe range", "args": {"n": 9007199254740991.5}, "sha256": null}
+  ]
+}

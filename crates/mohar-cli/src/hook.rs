@@ -746,4 +746,25 @@ pub(crate) mod tests {
         assert_eq!(seen[0].as_str().map(str::len), Some(64));
         assert_ne!(seen[0], seen[1]);
     }
+
+    /// The Go ADK plugin hashes arguments itself, so both sides are held to one file of vectors.
+    #[test]
+    fn adk_vectors_match() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../integrations/adk-go/testdata/args-sha256.json"
+        );
+        let text = std::fs::read_to_string(path).expect("vectors");
+        let file: Value = serde_json::from_str(&text).expect("vectors are JSON");
+        let cases = file["cases"].as_array().expect("cases");
+        assert!(cases.len() >= 10, "too few vectors");
+        let mut wrong = Vec::new();
+        for case in cases {
+            let got = args_sha256(&case["args"]).ok();
+            if case["sha256"].as_str() != got.as_deref() {
+                wrong.push(format!("{}: {got:?}", case["name"]));
+            }
+        }
+        assert!(wrong.is_empty(), "vectors disagree:\n{}", wrong.join("\n"));
+    }
 }

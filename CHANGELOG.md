@@ -7,6 +7,14 @@ receipt format; each such change is called out.
 
 ## [Unreleased]
 
+### Added
+
+- Google ADK plugin for Go, in `integrations/adk-go` (#57). Registered on the `Runner`, it asks the
+  daemon before every tool call made by any agent or sub-agent on that runner, skips the tool on
+  anything but an allow, and records a host outcome after the call. A model request that offers a
+  streaming tool is refused, because ADK runs those without tool callbacks. Argument hashes are checked
+  against vectors shared with the Rust hook.
+
 ### Security
 
 - A receipt, checkpoint or lesson holding an integer past 2^53 - 1 can no longer be signed, and one

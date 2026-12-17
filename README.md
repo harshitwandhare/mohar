@@ -130,11 +130,12 @@ Run `mohar init` and `mohar daemon` in your project, then in Claude Code:
 The [getting started guide](https://harshitwandhare.github.io/mohar/latest/getting-started/#put-it-in-front-of-claude-code)
 has the details.
 
-## What's planned to plug into
+## What it plugs into
 
-Claude Code hooks, MCP servers through a proxy, awslabs/cli-agent-orchestrator, Google ADK, Microsoft's
-Agent Governance Toolkit, and Paperclip. [Integrations](docs/integrations.md) says how strong each seam
-is.
+Claude Code hooks, MCP servers through `mohar mcp-proxy`, and Google ADK agents written in Go
+(`integrations/adk-go`) work today. awslabs/cli-agent-orchestrator, ADK for Python, Microsoft's Agent
+Governance Toolkit and Paperclip are planned. [Integrations](docs/integrations.md) says how strong each
+seam is.
 
 ## Repository
 
