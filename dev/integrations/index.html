@@ -1391,7 +1391,7 @@ don't. That covers agents with no usable hook after the fact: their work can't m
 <td><strong>Google ADK</strong> (Go, Python)</td>
 <td>A global <code>Plugin</code> registered on the <code>Runner</code> with a before-tool callback; a non-empty return skips the tool. Applies to every agent and sub-agent on that runner.</td>
 <td>Enforced inside the process.</td>
-<td>One plugin package per language that calls the daemon over local HTTP.</td>
+<td>Go: <code>integrations/adk-go</code>, shipped. Python is #297. Both call the daemon over local HTTP.</td>
 </tr>
 <tr>
 <td><strong>Microsoft Agent Framework</strong></td>
