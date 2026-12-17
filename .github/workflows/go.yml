@@ -1,0 +1,46 @@
+name: Go
+
+# The Google ADK plugin in integrations/adk-go. Runs on every pull request, with no path filter, so
+# the check is always reported.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  adk:
+    name: ADK plugin (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: integrations/adk-go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: integrations/adk-go/go.mod
+          cache: false
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race -count=1 -coverprofile=cover.out ./...
+      - name: Fuzz the canonical writer
+        run: go test -run='^$' -fuzz=FuzzCanonical -fuzztime=30s .
+      - name: Coverage floor (95%)
+        run: |
+          total=$(go tool cover -func=cover.out | awk '/^total:/ {sub("%", "", $3); print $3}')
+          echo "coverage ${total}%"
+          awk -v t="$total" 'BEGIN { exit !(t >= 95) }'
