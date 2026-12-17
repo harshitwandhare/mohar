@@ -753,3 +753,34 @@ test('the approval terminal keeps every line on one row, breaking only where it 
     if (width >= 768) expect(breaks, `at ${width}px the terminal needs no extra breaks`).toBe(0);
   }
 });
+
+test('the Claude Code install commands are never cut off, and a wrapped command hangs under its start', async ({ page }) => {
+  for (const width of [320, 375, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const got = await page.evaluate(() => {
+      const pre = [...document.querySelectorAll('.cta-main pre')].find(p => p.textContent.includes('/plugin install'));
+      const commands = [];
+      // Each command's drawn rows, by left edge; the first row is where the command starts.
+      for (const n of [...pre.querySelectorAll('code > span')]) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const half = parseFloat(getComputedStyle(pre).lineHeight) / 2;
+        const rows = [];
+        for (const r of range.getClientRects()) {
+          if (r.width > 0 && !rows.some(x => Math.abs(x.top - r.top) < half)) rows.push({ top: r.top, left: r.left });
+        }
+        commands.push(rows);
+      }
+      return { hidden: pre.scrollWidth - pre.clientWidth, text: pre.innerText.trim().split('\n'), commands };
+    });
+    expect(got.hidden, `at ${width}px nothing is hidden past the edge`).toBeLessThanOrEqual(1);
+    expect(got.text, 'copying gives the two commands, one per line').toEqual(
+      ['/plugin marketplace add harshitwandhare/mohar', '/plugin install mohar@mohar']);
+    for (const rows of got.commands) {
+      for (const r of rows.slice(1)) expect(r.left, `at ${width}px a wrapped command hangs`).toBeGreaterThan(rows[0].left + 4);
+    }
+    if (width >= 768) expect(got.commands.map(c => c.length), `at ${width}px each command is one row`).toEqual([1, 1]);
+  }
+});
+
