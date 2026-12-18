@@ -21,7 +21,7 @@ function reset() {
 
 async function sha256(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''); // taste-skill-ignore: hex bytes of a hash, not a label
 }
 
 async function act(key, passed) {
@@ -77,7 +77,15 @@ function render() {
     div.innerHTML = `<p class="name"></p><p class="level"></p><div class="meter"><span></span></div><p class="why"></p>`;
     div.querySelector('.name').textContent = caps[k].name + (caps[k].gated ? ' (gated)' : '');
     div.querySelector('.level').textContent = LEVELS[c.level];
-    div.querySelector('.why').textContent = c.why;
+    // Counts get tabular figures so they don't shift as they change; the rest of the sentence keeps
+    // proportional ones, where a tabular full stop is as wide as a digit.
+    div.querySelector('.why').replaceChildren(...c.why.split(/(\d+)/).map((part, i) => {
+      if (i % 2 === 0) return part;
+      const n = document.createElement('span');
+      n.className = 'n';
+      n.textContent = part;
+      return n;
+    }));
     // Set through the CSSOM: the site's CSP blocks inline style attributes.
     div.querySelector('.meter span').style.width = `${Math.min(pct, 100)}%`;
     el.append(div);

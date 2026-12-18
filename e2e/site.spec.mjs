@@ -246,7 +246,7 @@ test('figures that change while the simulator runs use tabular numerals', async 
   await page.goto('/');
   await page.locator('#step').click();
   const styles = await page.evaluate(() =>
-    ['.fig-tile .fig', '.cap .why', '.receipts .stamp', '.receipts strong'].map(sel => {
+    ['.fig-tile .fig', '.cap .why .n', '.receipts .stamp', '.receipts strong'].map(sel => {
       const els = [...document.querySelectorAll(sel)];
       return { sel, n: els.length, tab: els.every(e => getComputedStyle(e).fontVariantNumeric.includes('tabular-nums')) };
     }));
@@ -254,6 +254,23 @@ test('figures that change while the simulator runs use tabular numerals', async 
     expect(n, sel).toBeGreaterThan(0);
     expect(tab, sel).toBe(true);
   }
+});
+
+test('sentences in the simulator keep proportional punctuation around their tabular counts', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#step').click();
+  const whys = await page.evaluate(() => [...document.querySelectorAll('.cap .why')].map(e => ({
+    text: e.textContent,
+    tab: getComputedStyle(e).fontVariantNumeric.includes('tabular-nums'),
+    counts: [...e.querySelectorAll('.n')].map(n => n.textContent),
+  })));
+  expect(whys.length).toBeGreaterThan(0);
+  for (const w of whys) {
+    // A tabular full stop is as wide as a digit and reads as "yet ." at the end of a sentence.
+    expect(w.tab, w.text).toBe(false);
+    expect(w.counts, w.text).toEqual(w.text.match(/\d+/g) ?? []);
+  }
+  expect(whys.some(w => w.counts.length > 0)).toBe(true);
 });
 
 test('a number and its unit never break across lines', async ({ page }) => {
