@@ -4,7 +4,7 @@ go 1.26.10
 
 require (
 	google.golang.org/adk v1.10.0
-	google.golang.org/genai v1.57.0
+	google.golang.org/genai v1.80.0
 )
 
 require (
