@@ -1208,8 +1208,14 @@ every pull request and fails when one is clearly more than 20% slower:</p>
 <p>Fuzzing (nightly toolchain, <code>cargo install --locked cargo-fuzz</code>), from the <code>fuzz</code> directory:</p>
 <div class="highlight"><pre><span></span><code>cargo<span class="w"> </span>+nightly<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>chain_mutation<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span>
 </code></pre></div>
-<p>The targets are <code>receipt_json</code>, <code>checkpoint_json</code>, <code>log_file</code> and <code>chain_mutation</code>. A crash input lands in
-<code>fuzz/artifacts/</code>; turn it into a regression test under <code>crates/mohar-core/tests/</code> with the fix.</p>
+<p>The targets are <code>receipt_json</code>, <code>checkpoint_json</code>, <code>log_file</code>, <code>chain_mutation</code> and <code>mcp_client</code> (the
+MCP proxy's client side, with no daemon behind it). <code>mcp_client</code> starts from the inputs in
+<code>fuzz/seeds/mcp_client/</code> and the tokens in <code>fuzz/dicts/mcp_client.dict</code>, as CI runs it:</p>
+<div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>corpus/mcp_client<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>cp<span class="w"> </span>seeds/mcp_client/*<span class="w"> </span>corpus/mcp_client/
+cargo<span class="w"> </span>+nightly<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>mcp_client<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span><span class="w"> </span>-dict<span class="o">=</span>dicts/mcp_client.dict
+</code></pre></div>
+<p>A crash input lands in <code>fuzz/artifacts/</code>; turn it into a regression test with the fix, under
+<code>crates/mohar-core/tests/</code> or, for <code>mcp_client</code>, in the tests of <code>crates/mohar-cli/src/mcp.rs</code>.</p>
 <p>Site (Node 24):</p>
 <div class="highlight"><pre><span></span><code>npm<span class="w"> </span>ci
 npx<span class="w"> </span>playwright<span class="w"> </span>install<span class="w"> </span>chromium
