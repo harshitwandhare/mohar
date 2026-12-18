@@ -1,0 +1,1 @@
+ÿ{"jsonrpc":"2.0","id":"c-1","method":"tools/call","params":{"name":"run","arguments":{"command":"git push origin main"}}}

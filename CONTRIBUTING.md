@@ -42,8 +42,17 @@ Fuzzing (nightly toolchain, `cargo install --locked cargo-fuzz`), from the `fuzz
 cargo +nightly fuzz run chain_mutation -- -max_total_time=60
 ```
 
-The targets are `receipt_json`, `checkpoint_json`, `log_file` and `chain_mutation`. A crash input lands in
-`fuzz/artifacts/`; turn it into a regression test under `crates/mohar-core/tests/` with the fix.
+The targets are `receipt_json`, `checkpoint_json`, `log_file`, `chain_mutation` and `mcp_client` (the
+MCP proxy's client side, with no daemon behind it). `mcp_client` starts from the inputs in
+`fuzz/seeds/mcp_client/` and the tokens in `fuzz/dicts/mcp_client.dict`, as CI runs it:
+
+```bash
+mkdir -p corpus/mcp_client && cp seeds/mcp_client/* corpus/mcp_client/
+cargo +nightly fuzz run mcp_client -- -max_total_time=60 -dict=dicts/mcp_client.dict
+```
+
+A crash input lands in `fuzz/artifacts/`; turn it into a regression test with the fix, under
+`crates/mohar-core/tests/` or, for `mcp_client`, in the tests of `crates/mohar-cli/src/mcp.rs`.
 
 Site (Node 24):
 
