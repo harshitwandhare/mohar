@@ -10,7 +10,9 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "=0.4.13"
 mohar-core = { path = "../crates/mohar-core" }
+serde_jcs = "0.4"
 serde_json = "1.0"
+sha2 = "0.11"
 
 # Not part of the main workspace: stable builds and cargo-deny never see this crate.
 [workspace]
@@ -39,6 +41,13 @@ bench = false
 [[bin]]
 name = "chain_mutation"
 path = "fuzz_targets/chain_mutation.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mcp_client"
+path = "fuzz_targets/mcp_client.rs"
 test = false
 doc = false
 bench = false
