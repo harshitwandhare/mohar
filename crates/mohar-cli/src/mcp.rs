@@ -262,14 +262,16 @@ fn send(out: &Mutex<impl Write>, text: &str) -> io::Result<()> {
     w.flush()
 }
 
-/// Carry the client's messages to the server until the client stops, then close the server's input.
-fn pump_client(
+/// Carry the client's messages, each at most `cap` bytes, to the server until the client stops, then
+/// close the server's input. The fuzz target `mcp_client` calls this with small caps.
+pub(crate) fn pump_client(
     proxy: &Proxy,
     mut from: impl BufRead,
     mut server: impl Write,
     client: &Mutex<impl Write>,
+    cap: usize,
 ) -> io::Result<()> {
-    while let Some(line) = read_line(&mut from, MAX_LINE)? {
+    while let Some(line) = read_line(&mut from, cap)? {
         let step = match line {
             Line::TooLong => FromClient::Reply(rpc_error(
                 &Value::Null,
@@ -343,7 +345,7 @@ pub fn run(
         // tells the server to exit. Not joined: if the server exits first, the process ends without
         // waiting for the client.
         s.spawn(move || {
-            if let Err(e) = pump_client(proxy, io::stdin().lock(), server_in, client) {
+            if let Err(e) = pump_client(proxy, io::stdin().lock(), server_in, client, MAX_LINE) {
                 eprintln!("mohar: stopped reading the client: {e}");
             }
         });
@@ -667,7 +669,7 @@ mod tests {
         input.push(b'\n');
         let mut server = Vec::new();
         let client = Mutex::new(Vec::new());
-        pump_client(&p, io::Cursor::new(input), &mut server, &client).expect("pump");
+        pump_client(&p, io::Cursor::new(input), &mut server, &client, MAX_LINE).expect("pump");
         assert_eq!(
             String::from_utf8(server).expect("utf8"),
             format!("{list}\n")
@@ -692,6 +694,30 @@ mod tests {
     }
 
     #[test]
+    fn the_client_pump_reads_with_the_cap_it_is_given() {
+        let p = proxy(&closed_port());
+        let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).to_string();
+        let input = format!("{list}\n{}\n{list}\n", "x".repeat(list.len() + 1));
+        let mut server = Vec::new();
+        let client = Mutex::new(Vec::new());
+        pump_client(
+            &p,
+            io::Cursor::new(input.into_bytes()),
+            &mut server,
+            &client,
+            list.len(),
+        )
+        .expect("pump");
+        assert_eq!(
+            String::from_utf8(server).expect("utf8"),
+            format!("{list}\n{list}\n")
+        );
+        let reply: Value =
+            serde_json::from_slice(&client.into_inner().expect("lock")).expect("json");
+        assert_eq!(reply["error"]["code"], -32600);
+    }
+
+    #[test]
     fn a_drop_writes_nothing() {
         let p = proxy(&closed_port());
         let no_id = json!({"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "x"}});
@@ -702,6 +728,7 @@ mod tests {
             io::Cursor::new(no_id.to_string().into_bytes()),
             &mut server,
             &client,
+            MAX_LINE,
         )
         .expect("pump");
         assert!(server.is_empty());

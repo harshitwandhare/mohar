@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [receipt_json, checkpoint_json, log_file, chain_mutation]
+        target: [receipt_json, checkpoint_json, log_file, chain_mutation, mcp_client]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,7 +45,13 @@ jobs:
         run: cargo +nightly install --locked cargo-fuzz --version 0.13.2
       - name: Fuzz ${{ matrix.target }}
         working-directory: fuzz
-        run: cargo +nightly fuzz run "$TARGET" -- -max_total_time="$FUZZ_SECONDS"
+        # A target with seed inputs in seeds/ starts from them, and one with a dictionary in dicts/
+        # gets it passed to libFuzzer.
+        run: |
+          if [ -d "seeds/$TARGET" ]; then mkdir -p "corpus/$TARGET" && cp "seeds/$TARGET"/* "corpus/$TARGET/"; fi
+          dict=()
+          if [ -f "dicts/$TARGET.dict" ]; then dict=("-dict=dicts/$TARGET.dict"); fi
+          cargo +nightly fuzz run "$TARGET" -- -max_total_time="$FUZZ_SECONDS" "${dict[@]}"
         env:
           TARGET: ${{ matrix.target }}
       - name: Upload crash inputs
