@@ -15,6 +15,15 @@ receipt format; each such change is called out.
   streaming tool is refused, because ADK runs those without tool callbacks. Argument hashes are checked
   against vectors shared with the Rust hook.
 
+### Changed
+
+- `spec/vectors/export.py` follows draft-sharif-agent-audit-trail-12 and draft-sahu-agent-action-receipts-01
+  (#277). The sharif export now opens each log with the genesis record the draft requires and links
+  every outcome to the call it checks, two sharif-09 rules it had missed. The sahu export carries the
+  signed `seq`, and the check fails a gap and a repeated position separately. A head assertion made
+  from the latest published checkpoint is exported and checked too. Receipt spec 1.12.1 rewrites
+  section 12 for the new revisions and drops two open questions the drafts have answered.
+
 ### Security
 
 - A receipt, checkpoint or lesson holding an integer past 2^53 - 1 can no longer be signed, and one
