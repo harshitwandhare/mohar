@@ -260,6 +260,15 @@ figcaption { color: var(--soft); font-size: var(--s-small); margin-top: 10px; }
    pixel absorbs rounding: at a bare 18ch Chromium drops a character and leaves its cell blank. */
 .hash { display: inline-block; max-width: calc(18ch + 1px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .receipt-json { grid-row: span 2; margin: 0; background: #0c0a08; border-radius: 4px; padding: clamp(18px, 2.4vw, 32px); overflow-x: auto; font: 400 13px/1.6 var(--mono); }
+/* Where the receipt is too narrow for its longest line, each object opens on its own line and its
+   members drop the wide alignment to a four-space indent, so nothing hides past the edge. */
+.receipt-json { container: rec / inline-size; }
+.receipt-json .nb { display: none; }
+@container rec (max-width: 420px) {
+  .receipt-json .nb { display: inline; }
+  .receipt-json .pad { display: none; }
+  .receipt-json code { font-size: clamp(10px, 100cqi / 26, 13px); }
+}
 .field-tile { background: var(--tile); border-radius: 4px; padding: 22px; }
 .field-tile .key { font-weight: 800; font-size: var(--s-lead); color: var(--seal-text); margin: 0 0 8px; }
 .field-tile p { margin: 0; }
