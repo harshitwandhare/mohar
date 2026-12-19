@@ -946,6 +946,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#security" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1113,7 +1124,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed" class="md-nav__link">
+  <a href="#changed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1339,6 +1350,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#security" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1506,7 +1528,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#changed" class="md-nav__link">
+  <a href="#changed_1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Changed
@@ -1620,6 +1642,15 @@ receipt format; each such change is called out.</p>
   anything but an allow, and records a host outcome after the call. A model request that offers a
   streaming tool is refused, because ADK runs those without tool callbacks. Argument hashes are checked
   against vectors shared with the Rust hook.</li>
+</ul>
+<h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>spec/vectors/export.py</code> follows draft-sharif-agent-audit-trail-12 and draft-sahu-agent-action-receipts-01
+  (#277). The sharif export now opens each log with the genesis record the draft requires and links
+  every outcome to the call it checks, two sharif-09 rules it had missed. The sahu export carries the
+  signed <code>seq</code>, and the check fails a gap and a repeated position separately. A head assertion made
+  from the latest published checkpoint is exported and checked too. Receipt spec 1.12.1 rewrites
+  section 12 for the new revisions and drops two open questions the drafts have answered.</li>
 </ul>
 <h3 id="security">Security<a class="headerlink" href="#security" title="Permanent link">&para;</a></h3>
 <ul>
@@ -1901,7 +1932,7 @@ below ships in this release.</p>
 <li>A log can only be opened for writing by one process at a time; a second writer gets a clear error
   instead of interleaving receipts. Reading and verifying never need the lock (#40).</li>
 </ul>
-<h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
+<h3 id="changed_1">Changed<a class="headerlink" href="#changed_1" title="Permanent link">&para;</a></h3>
 <ul>
 <li>On start the daemon names the decisions still waiting for an outcome (<code>waiting for an outcome: 2 decisions
   (receipts 1, 5)</code>) instead of only counting them, and the CLI docs describe its crash safety and overload
