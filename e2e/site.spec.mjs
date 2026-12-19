@@ -746,6 +746,26 @@ test('the receipt fills its tile and no tile on the board leaves a hole', async 
   }
 });
 
+test('the example receipt shows every line without scrolling sideways, and copies as the same JSON', async ({ page }) => {
+  let first;
+  for (const width of [320, 375, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const got = await page.evaluate(() => {
+      const pre = document.querySelector('.receipt-json');
+      const shown = [...pre.querySelectorAll('.nb')].filter(e => getComputedStyle(e).display !== 'none');
+      return { hidden: pre.scrollWidth - pre.clientWidth, text: pre.innerText, breaks: shown.length };
+    });
+    expect(got.hidden, `at ${width}px no part of the receipt is past the edge`).toBeLessThanOrEqual(1);
+    const parsed = JSON.parse(got.text);
+    first ??= parsed;
+    expect(parsed, `at ${width}px the receipt copies as the same JSON`).toEqual(first);
+    if (width === 768 || width === 1440) expect(got.breaks, `at ${width}px the receipt keeps its wide layout`).toBe(0);
+    const indent = Math.max(...got.text.split('\n').map(l => l.match(/^ */)[0].length));
+    if (got.breaks) expect(indent, `at ${width}px the broken lines drop the wide alignment`).toBe(4);
+  }
+});
+
 test('the approval terminal keeps every line on one row, breaking only where it is narrow', async ({ page }) => {
   for (const width of [320, 375, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
