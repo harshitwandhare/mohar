@@ -1,6 +1,6 @@
 # Mohar receipts, format version 1
 
-Spec version 1.12.0
+Spec version 1.12.1
 
 This document describes the receipts and checkpoints Mohar writes, apart from the Rust code, so a
 verifier can be written in any language. It covers receipt format `v: 1`. The reference implementation is
@@ -317,17 +317,20 @@ python spec/vectors/check.py --log .mohar --pinned-key owner.key --checkpoints p
 Two individual Internet-Drafts describe signed, chained records of what an agent did. Neither is an IETF
 standard. [`spec/vectors/export.py`](vectors/export.py) converts the `person-receipt` conformance log into
 both, signs the result again with the test seed (neither format signs the bytes Mohar signs), and checks
-it against each draft's own rules. CI rebuilds both files in [`spec/vectors/export/`](vectors/export/)
-and fails if they change or if either check fails. The export is one way: nothing reads these formats
-back into Mohar.
+it against each draft's own rules. CI rebuilds the files in [`spec/vectors/export/`](vectors/export/) and
+fails if they change, if any breaks its draft's rules, or if a checker accepts one of a list of broken
+records, each refused for the reason it was built to show. The export is one way: nothing reads these
+formats back into Mohar.
 
-Both drafts were read on 2026-11-01.
+Both drafts were read again on 2026-12-19, at the revisions named below. Before that the export followed
+sharif-09 and sahu-00 (read 2026-11-01). Rereading turned up two sharif-09 rules it had missed: a session
+starts with a genesis record, and a `tool_response` names the call it answers.
 
-### 12.1 draft-sharif-agent-audit-trail-09 (26 October 2026)
+### 12.1 draft-sharif-agent-audit-trail-12 (11 December 2026)
 
-| Mohar | sharif-09 | Notes |
+| Mohar | sharif-12 | Notes |
 |---|---|---|
-| `seq` | `sequence_number` | Same meaning. |
+| `seq` | `sequence_number` | Plus one, since the genesis record is 0. |
 | `prev` | `prev_hash` | Recomputed: SHA-256 of the previous record's JCS form, plain hex, `null` for the first. |
 | `ts` | `timestamp` | Copied. |
 | `agent.id` | `agent_id` | Prefixed `urn:mohar:agent:` to make it a URI. |
@@ -338,21 +341,39 @@ Both drafts were read on 2026-11-01.
 | `decision.result` | `outcome` | allow to `success`, escalate to `escalated`, deny to `denied`. |
 | `decision.by` = `human` | `human_override` | The operator is not in a v1 decision receipt, so `operator_id` is `unknown`. |
 | `decision.level`, `decision.by`, `decision.review` | none | Lost. `trust_level` means identity assurance there, not earned trust. |
-| `verification` | `action_type` `tool_response`, `action_detail.output_hash`, `outcome` | pass to `success`, fail to `failure`. |
-| `verification.kind`, `verification.of` | none | Lost; `parent_record_id` links to the previous record, not to the decision. |
+| `verification` | `action_type` `tool_response`, `action_detail.response_hash`, `outcome` | pass to `success`, fail to `failure`. |
+| `verification.of` | `action_detail.parent_call_id` | The `record_id` of the decision it checks. |
+| `verification.kind` | none | Lost. |
 | `person` | `action_type` `decision`, `decision_type` `mohar.<act>`, `human_override.operator_id` | `until` and `lesson` are lost. |
 | `sig` | `signature`, `sig_alg` `Ed25519` | A new signature over SHA-256 of the JCS form, base64url. |
 
-Fields sharif-09 requires that Mohar doesn't record, and what the export writes: `record_id` and
+Fields sharif-12 requires that Mohar doesn't record, and what the export writes: `record_id` and
 `session_id` (UUIDs derived from a hash, version bits set), `agent_version` (`0.0.0`), `trust_level`
 (`L0`: the agent itself holds no key), `principal.authority_ref` (`null`), `record_phase` (`pre_execution`
-for decisions, `post_execution` for outcomes, `concurrent` for person acts).
+for decisions, `post_execution` for outcomes, `concurrent` for person acts). Each log is one session,
+opened by a `lifecycle` record with `event` `session_start` and the first receipt's time. It leaves out
+the optional `recording_mode`: the daemon is a separate process from the agent, but nothing in Mohar makes
+it run as a separate operating system user, which is what section 5.2 of the draft asks of an independent
+recorder.
 
-### 12.2 draft-sahu-agent-action-receipts-00 (16 August 2026)
+Two rules added since -09 bear on the export. From `L2` up, `authority_ref` must name an authorization
+that can be checked without the agent. The export writes `L0`, and the check refuses an `L2` record with
+a null `authority_ref`. Section 6.1 now limits numbers to integers within 2^53 - 1 either way, the same
+limit as section 2 of this spec, and asks for a conformant RFC 8785 serializer. The export refuses any
+other number, and any key outside the Basic Multilingual Plane, before it serializes. Within those
+limits Python's sorted compact JSON gives the same bytes as RFC 8785.
 
-| Mohar | sahu-00 | Notes |
+Mohar checkpoints and sharif-11's completeness statements both sign a record count. A completeness
+statement also names a scope (agents, sessions, a time range), an `as_of` instant, and a Merkle root over
+the records in scope, and it sits inside the chain as a record. A checkpoint covers the whole log up to
+`count`, names only the head hash, and lives outside the log. The nearest statement to a checkpoint
+would have the whole log as its scope. The export writes neither.
+
+### 12.2 draft-sahu-agent-action-receipts-01 (29 November 2026)
+
+| Mohar | sahu-01 | Notes |
 |---|---|---|
-| `seq` | `step_id` | As a decimal string. |
+| `seq` | `step_id`, `seq` | `step_id` as a decimal string, `seq` as the position in the exported log, from 0. |
 | `action.tool` | `action_id` | |
 | `action`, `decision`, `verification`, `person` | `params` | Kept whole, plus `mohar_seq`, so nothing is lost. |
 | `decision.result`, `verification.result` | `success` | `true` for allow, a pass, or a person act; `false` otherwise. |
@@ -361,22 +382,34 @@ for decisions, `post_execution` for outcomes, `concurrent` for person acts).
 | `prev` | `prev_hash` | Recomputed over the exact bytes of the previous line, absent on the first. |
 | `agent.key`, `sig` | `public_key`, `signature` | A new Ed25519 signature over the draft's ordered bytes, in hex. |
 
+The check follows section 8 of the draft: a repeated `step_id` fails at the later line, and with `seq` in
+use a gap and a repeated position fail as separate conditions at the line where they start. `seq` and
+Mohar's own `seq` are the same number for a log read from its start, and `mohar_seq` keeps Mohar's value
+for logs that don't start at 0.
+
+A sahu-01 head assertion is the same statement as a Mohar checkpoint: a signed count and the hash of
+the last record, kept away from the log so that a cut tail shows. The export turns the latest published
+checkpoint of the case into one (`draft-sahu-agent-action-receipts-01.head.json`), with the checkpoint's
+`count` and time, over the first `count` lines. The check refuses it against the log cut one line
+shorter, against the whole log (it was made at four lines of five), and when it is signed without the
+draft's `agent-receipt-head-v1:` prefix.
+
 ### 12.3 Open questions for the drafts' authors
 
-- sharif-09 requires `record_id` and `session_id` to be UUIDv4, which is random. A converter that must
-  give the same output for the same input can only derive them from a hash with the version bits set.
-  Is a hash-derived identifier with version 4 acceptable, or should the draft allow UUIDv8 or any string?
-- sharif-09's `trust_level` measures how well the agent's identity is attested. A record has no field
+- sharif-12 still requires `record_id` and `session_id` to be fresh UUIDv4 values, which are random. A
+  converter that must give the same output for the same input can only derive them from a hash with the
+  version bits set. Is a hash-derived identifier with version 4 acceptable, or should the draft allow
+  UUIDv8 or any string?
+- sharif-12's `trust_level` measures how well the agent's identity is attested. A record has no field
   for authority the agent has earned on a kind of action. Would the authors take an optional field for
   it, or should it go inside `action_detail`?
-- sharif-09 has no outcome for "the tool ran, nothing checked it yet". Mohar's `unknown` result is
+- sharif-12 has no outcome for "the tool ran, nothing checked it yet". Mohar's `unknown` result is
   written as `success`, which overstates it. Would `unverified` fit the `outcome` list?
-- sharif-09 links an outcome to the record before it (`parent_record_id`), not to the decision it
-  answers. Is `authorization_record_id`, defined for `decision`, meant for that on `tool_response`?
-- sahu-00 tells verifiers to ignore members it doesn't define and leave them out of the signed bytes.
-  An unsigned member can then ride along on a valid receipt, the problem section 2 of this spec refuses
-  by failing any unknown key. Would the draft consider refusing them, or signing them?
-- sahu-00 hashes the exact bytes of the previous line, so any re-serialization breaks the chain, while
-  the signature covers a canonical form. A log rewritten in canonical form keeps valid signatures and
-  loses its chain. Is that intended?
+- sahu-01 still tells verifiers to ignore members it doesn't define and leave them out of the signed
+  bytes. An unsigned member can then ride along on a valid receipt, the problem section 2 of this spec
+  refuses by failing any unknown key. Would the draft consider refusing them, or signing them?
 
+Two questions from the 2026-11-01 reading are settled and were removed. sharif's `parent_call_id` on a
+`tool_response` already links an outcome to the call it answers (it was in -09, and the export missed
+it). sahu-01 states that chaining over the exact line bytes is deliberate and that a verifier must not
+re-serialize a log.
