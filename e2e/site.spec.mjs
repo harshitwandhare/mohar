@@ -303,6 +303,21 @@ test('the hero picture stays inside its box and the hint under it is on the firs
   expect(hint.y + hint.height, 'hint bottom').toBeLessThanOrEqual(vh);
 });
 
+// The still is the largest thing on the first screen, so its bytes are the page's first paint.
+test('the hero still is a small WebP, asked for first', async ({ page, request }) => {
+  await page.goto('/');
+  const still = page.locator('#seal3d img');
+  await expect(still).toHaveAttribute('fetchpriority', 'high');
+  const src = await still.getAttribute('src');
+  expect(src, 'served as WebP').toMatch(/\.webp$/);
+  const res = await request.get(src);
+  expect(res.headers()['content-type']).toBe('image/webp');
+  const body = await res.body();
+  expect(body.subarray(8, 12).toString('latin1'), 'the bytes are WebP too').toBe('WEBP');
+  expect(body.length, 'under 45 KB').toBeLessThan(45 * 1024);
+  expect(await still.evaluate(img => [img.naturalWidth, img.naturalHeight]), 'the same render as before').toEqual([903, 932]);
+});
+
 // On a 390x844 phone the stamp is the first thing after the two buttons. If copy or spacing grows above
 // it, the signature picture drops below the first screen and the page opens on text alone.
 test('on a phone the whole stamp is on the first screen', async ({ page }) => {
