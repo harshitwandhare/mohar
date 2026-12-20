@@ -2,6 +2,7 @@
 //! as a host's hook.
 
 mod answer;
+mod codex;
 mod daemon;
 mod hook;
 mod load;
@@ -111,6 +112,9 @@ enum Command {
         /// The daemon to ask.
         #[arg(long, default_value = "http://127.0.0.1:7878")]
         daemon: String,
+        /// Print the host's hook configuration instead of running the hook.
+        #[arg(long)]
+        print_config: bool,
     },
     /// Sit between an MCP client and its server, asking the daemon before every tool call. Starts a
     /// stdio server given after `--`, or listens in front of an HTTP server given with --url.
@@ -192,6 +196,8 @@ enum Command {
 enum Host {
     /// Claude Code PreToolUse and PostToolUse hooks.
     ClaudeCode,
+    /// OpenAI Codex PreToolUse, PostToolUse, Stop and SubagentStop hooks.
+    Codex,
 }
 
 fn main() -> ExitCode {
@@ -270,9 +276,37 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         }
         Command::Hook {
             host: Host::ClaudeCode,
+            print_config: true,
+            ..
+        } => {
+            return Err(
+                "the Claude Code hooks ship in the plugin: /plugin marketplace add harshitwandhare/mohar"
+                    .to_string(),
+            );
+        }
+        Command::Hook {
+            host: Host::ClaudeCode,
             daemon,
+            ..
         } => {
             print!("{}", hook::claude_code(&daemon, &mut std::io::stdin()));
+        }
+        Command::Hook {
+            host: Host::Codex,
+            print_config: true,
+            ..
+        } => {
+            println!("{:#}", codex::config());
+        }
+        Command::Hook {
+            host: Host::Codex,
+            daemon,
+            ..
+        } => {
+            let answer = codex::codex(&daemon, &mut std::io::stdin());
+            print!("{}", answer.stdout);
+            eprint!("{}", answer.stderr);
+            return Ok(ExitCode::from(answer.code));
         }
         Command::McpProxy {
             server,
