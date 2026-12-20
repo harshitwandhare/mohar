@@ -1642,6 +1642,11 @@ receipt format; each such change is called out.</p>
   anything but an allow, and records a host outcome after the call. A model request that offers a
   streaming tool is refused, because ADK runs those without tool callbacks. Argument hashes are checked
   against vectors shared with the Rust hook.</li>
+<li><code>mohar hook codex</code>, the hook for OpenAI Codex (#305), with its <code>hooks.json</code> in <code>integrations/codex</code>
+  (<code>mohar hook codex --print-config</code> prints the same file). A deny exits with code 2 and the reason on
+  stderr. Codex can't ask a person from a hook, so a call the daemon would escalate is denied until a
+  named approver approves it. An <code>apply_patch</code> call that adds or updates one file is decided as an edit
+  of that file, resolved against the payload's <code>cwd</code>. Other patches are denied with a reason (#306).</li>
 </ul>
 <h3 id="changed">Changed<a class="headerlink" href="#changed" title="Permanent link">&para;</a></h3>
 <ul>

@@ -1335,9 +1335,9 @@ A managed one is not.</p>
 </tr>
 <tr>
 <td><strong>OpenAI Codex</strong></td>
-<td><code>PreToolUse</code>, <code>PermissionRequest</code>, <code>PostToolUse</code> hooks; managed through <code>requirements.toml</code>. Its docs say hook errors and timeouts don't block the tool call.</td>
+<td><code>PreToolUse</code>, <code>PermissionRequest</code>, <code>PostToolUse</code>, <code>Stop</code> hooks in <code>hooks.json</code>, <code>config.toml</code> or managed <code>requirements.toml</code>. A hook can deny (exit 2) but not ask, and hook errors and timeouts don't block the tool call. Edits arrive as <code>apply_patch</code>.</td>
 <td>Advisory.</td>
-<td>Same daemon call, deployed through managed <code>requirements.toml</code>, run inside Codex's sandbox.</td>
+<td><code>mohar hook codex</code>, on main (<code>integrations/codex</code>). Escalations are denied until a named approver approves the exact call, and a one-file patch is decided as an edit of that file. Deciding each file of a larger patch is #306.</td>
 </tr>
 <tr>
 <td><strong>awslabs/cli-agent-orchestrator (CAO)</strong></td>
