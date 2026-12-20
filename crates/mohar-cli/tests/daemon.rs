@@ -932,6 +932,166 @@ fn a_gate_stop_is_a_signed_deny_by_gate_and_the_hook_says_why() {
     assert!(verify(&dir).contains("3 receipts"));
 }
 
+/// Run `mohar hook codex` on one payload: its exit code, stdout and stderr.
+fn run_codex(daemon: &str, payload: &Value) -> (i32, String, String) {
+    let mut child = Command::new(BIN)
+        .args(["hook", "codex", "--daemon", daemon])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("hook");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(payload.to_string().as_bytes())
+        .expect("write");
+    let out = child.wait_with_output().expect("wait");
+    (
+        out.status.code().expect("exit code"),
+        String::from_utf8_lossy(&out.stdout).to_string(),
+        String::from_utf8_lossy(&out.stderr).to_string(),
+    )
+}
+
+/// Shaped like the PreToolUse payload on the Codex hooks page (December 2026): the common fields,
+/// the turn-scoped ones and the tool fields.
+fn codex_pre(cwd: &Path, tool: &str, input: Value) -> Value {
+    json!({
+        "session_id": "thr_1", "transcript_path": null, "cwd": cwd.display().to_string(),
+        "hook_event_name": "PreToolUse", "model": "gpt-5.5-codex", "turn_id": "turn_1",
+        "permission_mode": "default", "tool_name": tool, "tool_use_id": format!("call_{tool}"),
+        "tool_input": input,
+    })
+}
+
+#[test]
+fn the_codex_hook_decides_patches_as_edits_and_never_asks() {
+    let dir = fresh_log("codex");
+    // Codex reads through Bash, and the built-in policy only lets no-risk actions run unearned, so
+    // this project treats `ls` as no risk to show an allow.
+    let policy = json!({"version": 1,
+        "capabilities": {
+            "shell.look": {"risk": "none", "reversible": true, "ceiling": 2},
+            "fs.edit.code": {"risk": "medium", "reversible": true, "ceiling": 2}},
+        "rules": [
+            {"tools": ["Bash"], "commands": ["ls"], "capability": "shell.look"},
+            {"tools": ["Edit", "Write"], "paths": ["**"], "capability": "fs.edit.code"}]});
+    std::fs::write(dir.join("policy.json"), policy.to_string()).expect("write");
+    let d = Daemon::start(&dir, &[]);
+    let (code, out, err) = run_codex(&d.url(), &codex_pre(&dir, "Bash", json!({"command": "ls"})));
+    assert_eq!(
+        (code, out.as_str()),
+        (0, ""),
+        "an allow says nothing: {err}"
+    );
+    let edit = json!({"command": "*** Begin Patch\n*** Update File: src/a.rs\n@@\n-a\n+b\n*** End Patch\n"});
+    let (code, out, err) = run_codex(&d.url(), &codex_pre(&dir, "apply_patch", edit.clone()));
+    assert_eq!(
+        code, 2,
+        "edits aren't earned yet and Codex can't ask a person"
+    );
+    assert!(out.is_empty());
+    assert!(err.contains("a person decides"), "{err}");
+    let outside =
+        json!({"command": "*** Begin Patch\n*** Add File: ../../outside.txt\n+x\n*** End Patch\n"});
+    let (code, _, err) = run_codex(&d.url(), &codex_pre(&dir, "apply_patch", outside));
+    assert_eq!(code, 2);
+    assert!(err.contains("refused by a gate"), "{err}");
+    let two = json!({"command": "*** Begin Patch\n*** Add File: a.md\n+x\n*** Add File: b.md\n+y\n*** End Patch\n"});
+    let (code, _, err) = run_codex(&d.url(), &codex_pre(&dir, "apply_patch", two));
+    assert_eq!(code, 2);
+    assert!(err.contains("one patch per file"), "{err}");
+    let post = json!({
+        "session_id": "thr_1", "transcript_path": null, "cwd": dir.display().to_string(),
+        "hook_event_name": "PostToolUse", "model": "gpt-5.5-codex", "turn_id": "turn_1",
+        "permission_mode": "default", "tool_name": "Bash", "tool_use_id": "call_Bash",
+        "tool_input": {"command": "ls"}, "tool_response": "README.md\n",
+    });
+    assert_eq!(
+        run_codex(&d.url(), &post),
+        (0, String::new(), String::new())
+    );
+    d.stop();
+    let log = std::fs::read_to_string(dir.join("receipts.jsonl")).expect("log");
+    let lines: Vec<Value> = log
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("json"))
+        .collect();
+    assert_eq!(
+        lines.len(),
+        4,
+        "the two-file patch was refused before asking"
+    );
+    assert!(lines.iter().all(|r| r["agent"]["id"] == "agent:codex/main"));
+    assert_eq!(lines[1]["action"]["capability"], "fs.edit.code");
+    assert_eq!(
+        lines[1]["action"]["target"].as_str(),
+        Some(dir.join("src/a.rs").display().to_string().as_str()),
+        "the patch path is resolved against the payload's cwd"
+    );
+    assert_eq!(lines[2]["decision"]["by"], "gate");
+    assert_eq!(lines[3]["verification"]["of"], 0);
+    assert!(verify(&dir).contains("4 receipts"));
+}
+
+#[test]
+fn the_codex_hook_denies_with_exit_two_when_it_cannot_decide() {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .expect("bind")
+        .local_addr()
+        .expect("addr")
+        .port();
+    let dir = std::env::temp_dir();
+    let (code, _, err) = run_codex(
+        &format!("http://127.0.0.1:{port}"),
+        &codex_pre(&dir, "Bash", json!({"command": "ls"})),
+    );
+    assert_eq!(code, 2);
+    assert!(err.contains("unreachable"));
+    let mut child = Command::new(BIN)
+        .args(["hook", "codex"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("hook");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(b"{")
+        .expect("write");
+    let out = child.wait_with_output().expect("wait");
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn the_shipped_codex_hooks_file_is_the_generated_one() {
+    let out = Command::new(BIN)
+        .args(["hook", "codex", "--print-config"])
+        .output()
+        .expect("print config");
+    assert!(out.status.success());
+    let printed: Value = serde_json::from_slice(&out.stdout).expect("config is JSON");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../integrations/codex/hooks.json");
+    let shipped: Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("hooks.json")).expect("JSON");
+    assert_eq!(
+        shipped, printed,
+        "regenerate with `mohar hook codex --print-config`"
+    );
+    let claude = Command::new(BIN)
+        .args(["hook", "claude-code", "--print-config"])
+        .output()
+        .expect("run");
+    assert!(
+        !claude.status.success(),
+        "Claude Code's hooks come with the plugin"
+    );
+}
+
 /// A log whose policy runs `command` as the project's tests, with `tests/**` as the test files.
 fn verifying_log(name: &str, command: Value, timeout: u64) -> PathBuf {
     let dir = fresh_log(name);

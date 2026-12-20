@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 /// Largest payload read from stdin. Tool inputs with whole files in them can be large.
-const MAX_STDIN: u64 = 8 * 1024 * 1024;
+pub(crate) const MAX_STDIN: u64 = 8 * 1024 * 1024;
 /// How long the hook waits for the daemon before it denies.
 const DAEMON_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the hook waits for a task's tests, matching the hook timeout in hooks.json.
@@ -36,7 +36,7 @@ pub fn claude_code(daemon: &str, input: &mut dyn Read) -> String {
         }
         // The task (or a subagent's part of it) is done: verify what it changed.
         Some("Stop") | Some("SubagentStop") => {
-            task_done(daemon, &payload);
+            task_done(daemon, &payload, &agent_id(&payload));
             String::new()
         }
         // Nothing to decide for other events; say nothing so Claude Code carries on.
@@ -165,7 +165,7 @@ const MAX_FINDING: usize = 300;
 
 /// The daemon's lessons for this agent and capability, as text the host gives the model with the call
 /// (`additionalContext`). Nothing when there are none or the answer has no usable list.
-fn lessons_context(lessons: &Value) -> Option<String> {
+pub(crate) fn lessons_context(lessons: &Value) -> Option<String> {
     let lines: Vec<String> = lessons
         .as_array()?
         .iter()
@@ -195,7 +195,7 @@ fn lessons_context(lessons: &Value) -> Option<String> {
 
 /// Record that the tool ran. This is the host's report, not verification, and never counts toward
 /// trust. A failure here can't undo the action, so it is reported on stderr and otherwise ignored.
-fn post_tool_use(daemon: &str, p: &Value) {
+pub(crate) fn post_tool_use(daemon: &str, p: &Value) {
     let Some(call) = p["tool_use_id"].as_str().filter(|c| !c.is_empty()) else {
         return;
     };
@@ -210,13 +210,13 @@ fn post_tool_use(daemon: &str, p: &Value) {
     }
 }
 
-/// Ask the daemon to verify the finished task. Verification failing to start can't undo anything, so
-/// it is reported on stderr and the session carries on.
-fn task_done(daemon: &str, p: &Value) {
+/// Ask the daemon to verify the task `agent` just finished. Verification failing to start can't undo
+/// anything, so it is reported on stderr and the session carries on.
+pub(crate) fn task_done(daemon: &str, p: &Value, agent: &str) {
     let Some(task) = p["session_id"].as_str().filter(|t| !t.is_empty()) else {
         return;
     };
-    let req = json!({ "agent": agent_id(p), "task": task });
+    let req = json!({ "agent": agent, "task": task });
     match post_waiting(daemon, "/v1/verify", &req, VERIFY_TIMEOUT) {
         Ok((200, body)) => {
             if let Some(r) = body["result"].as_str() {
