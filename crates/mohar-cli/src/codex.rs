@@ -268,11 +268,23 @@ mod tests {
         format!("http://127.0.0.1:{port}")
     }
 
+    /// An absolute directory on this OS: Codex sends `C:\...` on Windows.
+    const CWD: &str = if cfg!(windows) {
+        "C:\\work\\repo"
+    } else {
+        "/work/repo"
+    };
+    const ABS: &str = if cfg!(windows) {
+        "C:\\abs\\new.md"
+    } else {
+        "/abs/new.md"
+    };
+
     /// Shaped like the PreToolUse payload on the Codex hooks page: the common fields, the
     /// turn-scoped ones and the tool fields.
     fn pre(tool: &str, input: Value) -> Value {
         json!({
-            "session_id": "thr_1", "transcript_path": null, "cwd": "/work/repo",
+            "session_id": "thr_1", "transcript_path": null, "cwd": CWD,
             "hook_event_name": "PreToolUse", "model": "gpt-5.5-codex", "turn_id": "turn_1",
             "permission_mode": "default", "tool_name": tool, "tool_use_id": "call_1",
             "tool_input": input,
@@ -400,7 +412,10 @@ mod tests {
         assert_eq!(run(&url, &pre("apply_patch", input.clone())).code, 0);
         let req = asked(&rx);
         assert_eq!(req["tool"], "Edit");
-        assert_eq!(req["target"], "/work/repo/src/a.rs");
+        assert_eq!(
+            req["target"].as_str(),
+            Some(Path::new(CWD).join("src/a.rs").to_string_lossy().as_ref())
+        );
         assert_eq!(
             req["args_sha256"].as_str(),
             hook::args_sha256(&input).ok().as_deref(),
@@ -408,12 +423,12 @@ mod tests {
         );
         run(
             &url,
-            &pre("apply_patch", patch("*** Add File: /abs/new.md\n+hi")),
+            &pre("apply_patch", patch(&format!("*** Add File: {ABS}\n+hi"))),
         );
         let req = asked(&rx);
         assert_eq!(
             (req["tool"].as_str(), req["target"].as_str()),
-            (Some("Write"), Some("/abs/new.md"))
+            (Some("Write"), Some(ABS))
         );
     }
 
