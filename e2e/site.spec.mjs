@@ -242,6 +242,36 @@ test('running text avoids one-word last lines and headings wrap evenly', async (
   if (support.balance) expect(new Set(styles.h)).toEqual(new Set(['balance']));
 });
 
+// Balancing evens out line widths without reading the words, so it can leave an article at a line's end.
+test('no heading breaks right after an article at any width', async ({ page }) => {
+  await page.goto('/');
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => document.fonts.ready);
+    const lines = await page.evaluate(() => [...document.querySelectorAll('main h1, main h2, main h3')].flatMap(h => {
+      const words = [];
+      const walk = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+      for (let n; (n = walk.nextNode());) {
+        for (const m of n.data.matchAll(/[^\s]+/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+          words.push({ text: m[0], top: Math.round(r.getBoundingClientRect().top) });
+        }
+      }
+      const out = [];
+      for (const w of words) {
+        const last = out[out.length - 1];
+        if (last && Math.abs(last.top - w.top) < 4) last.text += ' ' + w.text;
+        else out.push({ ...w });
+      }
+      return out.slice(0, -1).map(l => l.text);
+    }));
+    expect(lines.length, `wrapped headings at ${width}px`).toBeGreaterThan(0);
+    expect(lines.filter(l => /(^| )(a|an|the)$/i.test(l)), `at ${width}px`).toEqual([]);
+    if (width >= 768) expect(lines.filter(l => l.startsWith('What a')), `the receipt heading fits one line at ${width}px`).toEqual([]);
+  }
+});
+
 test('figures that change while the simulator runs use tabular numerals', async ({ page }) => {
   await page.goto('/');
   await page.locator('#step').click();
