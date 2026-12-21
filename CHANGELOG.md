@@ -9,6 +9,10 @@ receipt format; each such change is called out.
 
 ### Added
 
+- A team dashboard on the website, `dashboard.html` (#313). Four views of one sample receipt log, for the
+  developer, the reviewer, the engineering manager and the project lead, all computed in the browser,
+  including a check of the hash chain. The sample comes from `tools/dashboard/sample.mjs` and is marked
+  as sample data.
 - Google ADK plugin for Go, in `integrations/adk-go` (#57). Registered on the `Runner`, it asks the
   daemon before every tool call made by any agent or sub-agent on that runner, skips the tool on
   anything but an allow, and records a host outcome after the call. A model request that offers a

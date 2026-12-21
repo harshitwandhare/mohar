@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team dashboard · Mohar</title>
+<meta name="description" content="What Mohar shows each person on a team, from the intern to the project lead, computed in the browser from a sample receipt log.">
+<meta name="theme-color" content="#16130f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Marathi&family=Schibsted+Grotesk:wght@400;500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="dashboard.css">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="assets/brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mohar">
+<meta property="og:title" content="Team dashboard · Mohar">
+<meta property="og:description" content="One receipt log, four views: the developer, the reviewer, the engineering manager and the project lead.">
+<meta property="og:url" content="https://mohar-liard.vercel.app/dashboard.html">
+<meta property="og:image" content="https://mohar-liard.vercel.app/assets/brand/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Mohar gold seal beside the words Mohar, Trust, earned.">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="wordmark" href="./" translate="no"><img src="assets/brand/mohar-mark-96.png" alt="" width="28" height="28">Mohar</a>
+  <nav aria-label="Primary"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav>
+  <details class="menu"><summary>Menu</summary><nav aria-label="Menu"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav></details>
+</header>
+
+<main id="main" class="dash">
+  <section class="dash-head">
+    <h1>One log, every role</h1>
+    <p class="lede">The intern sees what their agent has earned. The reviewer sees what is waiting for them. The manager sees where trust is growing and where it broke. The project lead sees whether the record holds up. Every figure below is computed in your browser from one receipt log.</p>
+    <p class="sample-flag"><strong>Sample data.</strong> Eight made-up people and six agents over six weeks, written by <a href="https://github.com/harshitwandhare/mohar/blob/main/tools/dashboard/sample.mjs">a script in the repo</a>. The receipts follow the real format and form a real SHA-256 chain. They aren&rsquo;t signed, because a public page can&rsquo;t hold a signing key. <a href="assets/dashboard/receipts.jsonl">Download the log</a></p>
+  </section>
+
+  <div class="roles" role="tablist" aria-label="Whose view">
+    <button role="tab" id="tab-dev" aria-controls="view-dev" aria-selected="true" type="button">Developer</button>
+    <button role="tab" id="tab-rev" aria-controls="view-rev" aria-selected="false" tabindex="-1" type="button">Reviewer</button>
+    <button role="tab" id="tab-mgr" aria-controls="view-mgr" aria-selected="false" tabindex="-1" type="button">Engineering manager</button>
+    <button role="tab" id="tab-lead" aria-controls="view-lead" aria-selected="false" tabindex="-1" type="button">Project lead</button>
+  </div>
+  <p class="dash-status" id="dash-status" aria-live="polite">Reading the log&hellip;</p>
+
+  <section class="view" role="tabpanel" id="view-dev" aria-labelledby="tab-dev">
+    <div class="view-head">
+      <h2>What my agent has earned</h2>
+      <label class="who">Person <select id="dev-who"></select></label>
+    </div>
+    <div class="stats" id="dev-stats"></div>
+    <h3>Capabilities</h3>
+    <div class="table-wrap" data-ui><table class="caps-table" id="dev-caps">
+      <thead><tr><th scope="col">Capability</th><th scope="col">Level</th><th scope="col">Toward the next level</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="fine">Counts here are plain totals of verified outcomes. The engine also fades old evidence with a 30-day half-life, so a real log can read a little lower.</p>
+    <h3>Stopped or failed lately</h3>
+    <ol class="events" id="dev-events" data-ui></ol>
+  </section>
+
+  <section class="view" role="tabpanel" id="view-rev" aria-labelledby="tab-rev" hidden>
+    <div class="view-head">
+      <h2>Waiting for me</h2>
+      <label class="who">Person <select id="rev-who"></select></label>
+    </div>
+    <div class="stats" id="rev-stats"></div>
+    <h3>Questions</h3>
+    <ol class="queue" id="rev-queue"></ol>
+    <p class="fine">In this demo an answer stays in the page. On a real log it is <code>mohar approve</code> or <code>mohar refuse</code>, written as a receipt and bound to the action&rsquo;s hash.</p>
+    <h3>Sampled for review after they ran</h3>
+    <ol class="events" id="rev-sampled" data-ui></ol>
+  </section>
+
+  <section class="view" role="tabpanel" id="view-mgr" aria-labelledby="tab-mgr" hidden>
+    <div class="view-head"><h2>Trust across the teams</h2></div>
+    <div class="stats" id="mgr-stats"></div>
+    <h3>Decisions by week</h3>
+    <figure class="chart" id="mgr-chart">
+      <ul class="legend" aria-hidden="true"><li class="k-ran">Ran</li><li class="k-ask">Asked a person</li><li class="k-ref">Refused</li></ul>
+      <div class="plot" id="mgr-plot"></div>
+      <p class="tip" id="mgr-tip" role="status"></p>
+      <details class="table-view"><summary>Show as a table</summary><div class="table-wrap" data-ui><table id="mgr-table"><thead><tr><th scope="col">Week of</th><th scope="col">Ran</th><th scope="col">Asked</th><th scope="col">Refused</th></tr></thead><tbody></tbody></table></div></details>
+    </figure>
+    <h3>Levels by agent</h3>
+    <div class="table-wrap" data-ui><table class="grid-table" id="mgr-grid"><thead></thead><tbody></tbody></table></div>
+    <h3>Failures and who they count against</h3>
+    <ol class="events" id="mgr-fails" data-ui></ol>
+  </section>
+
+  <section class="view" role="tabpanel" id="view-lead" aria-labelledby="tab-lead" hidden>
+    <div class="view-head"><h2>Does the record hold up</h2></div>
+    <div class="stats" id="lead-stats"></div>
+    <div class="articles">
+      <div class="article"><p class="art-no">Article 12</p><p class="art-name">Automatic logs over the system&rsquo;s lifetime</p><p id="lead-a12"></p></div>
+      <div class="article"><p class="art-no">Article 14</p><p class="art-name">People can understand, override and stop it</p><p id="lead-a14"></p></div>
+    </div>
+    <h3>What an auditor export will hold</h3>
+    <ul class="export" data-ui>
+      <li>The receipt log and every published checkpoint, verifiable offline with <code>mohar verify</code></li>
+      <li>The policy in force, with the people each gate and escalation names</li>
+      <li>Who approved or refused each escalated action, and when</li>
+      <li>Every failure, the agent it was attributed to, and what that agent lost</li>
+    </ul>
+    <p class="fine">The export is planned (<a href="https://github.com/harshitwandhare/mohar/issues/92">issue 92</a>). This is an engineering map of the AI Act, not legal advice; see the <a href="compliance.html">compliance page</a>.</p>
+  </section>
+</main>
+
+<footer class="close">
+  <div class="foot-cols">
+    <nav aria-label="Product"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="dashboard.html">Team dashboard</a><a href="https://harshitwandhare.github.io/mohar/latest/getting-started/">Install</a><a href="https://harshitwandhare.github.io/mohar/latest/cli/">CLI reference</a><a href="https://github.com/harshitwandhare/mohar/releases">Releases</a></nav>
+    <nav aria-label="Project"><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="engineering-bar.html">Engineering bar</a><a href="compliance.html">Compliance</a></nav>
+    <nav aria-label="Community"><a href="https://github.com/harshitwandhare/mohar">GitHub</a><a href="https://github.com/harshitwandhare/mohar/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/harshitwandhare/mohar/blob/main/SECURITY.md">Security</a><a href="business-model.html">How it sustains itself</a></nav>
+    <nav aria-label="About"><a href="name.html">About the name</a><a href="integrations.html">Integrations</a><a href="llms.txt">llms.txt</a></nav>
+  </div>
+  <p class="credits">Apache-2.0. Sample data only; every person on this page is made up.</p>
+</footer>
+<script src="dashboard.js" defer></script>
+</body>
+</html>

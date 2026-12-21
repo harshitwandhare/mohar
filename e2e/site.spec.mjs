@@ -95,7 +95,7 @@ test('llms.txt points agents at the markdown docs', async ({ request }) => {
   expect(body).toContain('/docs/design.md');
 });
 
-const pages = ['/', '/name.html', '/design.html', '/roadmap.html', '/integrations.html', '/compliance.html', '/engineering-bar.html', '/business-model.html', '/404.html'];
+const pages = ['/', '/dashboard.html', '/name.html', '/design.html', '/roadmap.html', '/integrations.html', '/compliance.html', '/engineering-bar.html', '/business-model.html', '/404.html'];
 
 test('no page is wider than a 320px phone, and each has the same header', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
@@ -885,3 +885,123 @@ test('the Claude Code install commands are never cut off, and a wrapped command 
   }
 });
 
+
+// The team dashboard. Every figure on it is worked out again here from the committed sample log, by a
+// separate and simpler reading, so a wrong count on the page fails a test.
+const sample = () => {
+  const lines = readFileSync('site/assets/dashboard/receipts.jsonl', 'utf8').trim().split('\n');
+  const log = lines.map(l => JSON.parse(l));
+  const dir = JSON.parse(readFileSync('site/assets/dashboard/directory.json', 'utf8'));
+  const decisions = log.filter(r => !r.person && !r.verification);
+  const answers = log.filter(r => r.person);
+  const answered = r => answers.some(a => a.seq > r.seq && a.agent.id === r.agent.id && a.action.args_sha256 === r.action.args_sha256);
+  const open = decisions.filter(r => r.decision.result === 'escalate' && !answered(r));
+  const id = name => dir.people.find(p => p.name === name).id;
+  const agent = name => dir.agents.find(a => a.runs_for === id(name)).id;
+  const level = (a, cap) => decisions.filter(r => r.agent.id === a && r.action.capability === cap && r.decision.by === 'score').pop()?.decision.level ?? 0;
+  return { lines, log, dir, decisions, answers, open, id, agent, level };
+};
+const ready = async page => { await page.goto('/dashboard.html'); await page.waitForSelector('body[data-ready=true]'); };
+const statValue = (page, view, label) => page.locator(`#${view} .stat`).filter({ hasText: label }).locator('.stat-v');
+
+test('the dashboard says it shows sample data and reads every receipt in the log', async ({ page }) => {
+  const s = sample();
+  await ready(page);
+  await expect(page.locator('.sample-flag')).toContainText('Sample data');
+  await expect(page.locator('#dash-status')).toContainText(`Showing ${s.lines.length.toLocaleString('en-GB')} sample receipts`);
+  await expect(page.getByRole('link', { name: 'Download the log' })).toHaveAttribute('href', 'assets/dashboard/receipts.jsonl');
+});
+
+test('the sample log comes from the script in the repo, byte for byte', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const out = mkdtempSync(join(tmpdir(), 'mohar-sample-'));
+  execFileSync(process.execPath, ['tools/dashboard/sample.mjs', out]);
+  for (const f of ['receipts.jsonl', 'directory.json']) {
+    expect(readFileSync(join(out, f), 'utf8') === readFileSync(`site/assets/dashboard/${f}`, 'utf8'), `${f} is up to date`).toBe(true);
+  }
+  // No receipt in the sample is stamped after today, and none carries a signature it doesn't have.
+  const s = sample();
+  expect(s.log.every(r => r.ts.slice(0, 10) <= new Date().toISOString().slice(0, 10))).toBe(true);
+  expect(s.log.some(r => 'sig' in r)).toBe(false);
+});
+
+test('the developer view shows the levels and counts the log gives for that person', async ({ page }) => {
+  const s = sample();
+  await ready(page);
+  await page.locator('#dev-who').selectOption({ label: 'Sam Okafor, developer' });
+  const a = s.agent('Sam Okafor');
+  const caps = [...new Set(s.decisions.filter(r => r.agent.id === a).map(r => r.action.capability))];
+  const rows = page.locator('#dev-caps tbody tr');
+  await expect(rows).toHaveCount(caps.length);
+  for (const cap of caps) {
+    await expect(rows.filter({ hasText: cap }).locator('.lv'), cap).toHaveText(['Ask first', 'Supervised', 'Trusted'][s.level(a, cap)]);
+  }
+  const earned = caps.filter(c => s.level(a, c) > 0).length;
+  expect(earned, 'the sample gives Sam at least one earned capability').toBeGreaterThan(0);
+  await expect(statValue(page, 'view-dev', 'capabilities earned')).toHaveText(String(earned));
+});
+
+test('the reviewer view lists the questions still open for that person, and an answer stays in the page', async ({ page }) => {
+  const s = sample();
+  await ready(page);
+  await page.getByRole('tab', { name: 'Reviewer' }).click();
+  await page.locator('#rev-who').selectOption({ label: 'Kenji Mori, senior engineer' });
+  const mine = s.open.filter(r => r.decision.to.includes(s.id('Kenji Mori')));
+  expect(mine.length).toBeGreaterThan(0);
+  await expect(page.locator('#rev-queue .q')).toHaveCount(mine.length);
+  await expect(statValue(page, 'view-rev', 'waiting now')).toHaveText(String(mine.length));
+  await page.locator('#rev-queue .q').first().getByRole('button', { name: 'Approve' }).click();
+  await expect(page.locator('#rev-queue .q')).toHaveCount(mine.length - 1);
+  await expect(page.locator('#dash-status')).toContainText('in this page only');
+});
+
+test('the manager view counts asks per 1,000 actions and shows each agent at its level', async ({ page }) => {
+  const s = sample();
+  await ready(page);
+  await page.getByRole('tab', { name: 'Engineering manager' }).click();
+  const asks = s.decisions.filter(r => r.decision.result === 'escalate').length;
+  await expect(statValue(page, 'view-mgr', 'per 1,000 actions')).toHaveText(Math.round(asks / s.decisions.length * 1000).toLocaleString('en-GB'));
+  const cols = await page.locator('#mgr-grid thead th code').allTextContents();
+  for (const p of s.dir.people.filter(p => s.dir.agents.some(a => a.runs_for === p.id))) {
+    const row = page.locator('#mgr-grid tbody tr').filter({ has: page.getByRole('rowheader', { name: p.name, exact: false }) });
+    const want = cols.map(c => ['Ask first', 'Supervised', 'Trusted'][s.level(s.agent(p.name), c)]);
+    await expect(row.locator('.lv'), p.name).toHaveText(want);
+  }
+  const rows = page.locator('#mgr-table tbody tr');
+  const total = (await rows.evaluateAll(trs => trs.map(tr => [...tr.cells].slice(1).reduce((n, td) => n + Number(td.textContent.replace(/,/g, '')), 0)))).reduce((a, b) => a + b, 0);
+  expect(total, 'the weekly table adds up to every decision').toBe(s.decisions.length);
+});
+
+test('the project lead view checks the chain in the browser and names the first broken receipt', async ({ page }) => {
+  const s = sample();
+  await ready(page);
+  await page.getByRole('tab', { name: 'Project lead' }).click();
+  await expect(statValue(page, 'view-lead', 'chain checked')).toHaveText('Intact');
+  await expect(page.locator('#lead-a12')).toContainText(`${s.decisions.length.toLocaleString('en-GB')} decisions`);
+  // Change one character of one receipt: the next receipt no longer holds its hash.
+  const at = 1234;
+  const bad = s.lines.map((l, i) => i === at ? l.replace('"fs.', '"fz.') : l).join('\n') + '\n';
+  expect(bad).not.toBe(s.lines.join('\n') + '\n');
+  await page.route('**/assets/dashboard/receipts.jsonl', route => route.fulfill({ body: bad, contentType: 'application/x-ndjson' }));
+  await ready(page);
+  await page.getByRole('tab', { name: 'Project lead' }).click();
+  await expect(statValue(page, 'view-lead', 'does not match')).toHaveText(`Broken at ${at + 1}`);
+});
+
+test('the dashboard tabs follow the keyboard pattern for tabs', async ({ page }) => {
+  await ready(page);
+  const dev = page.getByRole('tab', { name: 'Developer' });
+  await dev.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Reviewer' })).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'Reviewer' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#view-rev')).toBeVisible();
+  await expect(page.locator('#view-dev')).toBeHidden();
+  await page.keyboard.press('End');
+  await expect(page.locator('#view-lead')).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(dev).toHaveAttribute('aria-selected', 'true');
+});

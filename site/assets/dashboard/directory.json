@@ -1,0 +1,80 @@
+{
+  "note": "Sample data. Made-up people and agents for the dashboard demo; the receipts name only the ids.",
+  "budget_per_hour": 12,
+  "people": [
+    {
+      "id": "human:46944fd8",
+      "name": "Asha Rao",
+      "role": "Engineering manager",
+      "team": "Payments"
+    },
+    {
+      "id": "human:bb0e0b6f",
+      "name": "Marta Silva",
+      "role": "Project lead",
+      "team": "Payments"
+    },
+    {
+      "id": "human:9f6676b8",
+      "name": "Kenji Mori",
+      "role": "Senior engineer",
+      "team": "Payments"
+    },
+    {
+      "id": "human:906e16e4",
+      "name": "Sam Okafor",
+      "role": "Developer",
+      "team": "Payments"
+    },
+    {
+      "id": "human:89255238",
+      "name": "Priya Shah",
+      "role": "Intern",
+      "team": "Payments"
+    },
+    {
+      "id": "human:ada22c70",
+      "name": "Lena Fischer",
+      "role": "Senior engineer",
+      "team": "Platform"
+    },
+    {
+      "id": "human:1808601e",
+      "name": "Ravi Menon",
+      "role": "Developer",
+      "team": "Platform"
+    },
+    {
+      "id": "human:6514ae25",
+      "name": "Tom Becker",
+      "role": "Junior developer",
+      "team": "Platform"
+    }
+  ],
+  "agents": [
+    {
+      "id": "agent:claude-code/23ae/fd7f",
+      "runs_for": "human:9f6676b8"
+    },
+    {
+      "id": "agent:claude-code/fe92/7209",
+      "runs_for": "human:906e16e4"
+    },
+    {
+      "id": "agent:claude-code/148c/e971",
+      "runs_for": "human:89255238"
+    },
+    {
+      "id": "agent:codex/7b88/6981",
+      "runs_for": "human:ada22c70"
+    },
+    {
+      "id": "agent:claude-code/d26c/67ca",
+      "runs_for": "human:1808601e"
+    },
+    {
+      "id": "agent:codex/e36a/a10a",
+      "runs_for": "human:6514ae25"
+    }
+  ]
+}
