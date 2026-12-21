@@ -38,6 +38,10 @@ receipt format; each such change is called out.
   integers but still writes the ones that survive a round trip through a float, such as 2^53, so Mohar
   checks the range itself. No receipt Mohar can write changes, since a log would need 2^53 receipts
   before `seq` reached the limit.
+- serde_json is now 1.0.157 (#257), which fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
+  RUSTSEC-2026-0659. None of the three could be reached in Mohar, because it doesn't enable the
+  `raw_value` feature and has no map with `bool` keys. The exceptions for them in `deny.toml` are gone,
+  so the advisory check has no exceptions left.
 
 ## [0.4.1] - 2026-12-15
 

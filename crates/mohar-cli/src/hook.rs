@@ -532,9 +532,9 @@ pub(crate) mod tests {
         format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#)
     }
 
-    // RUSTSEC-2026-0649 and -0650 only reach code built with serde_json's `raw_value` feature, and
-    // deny.toml ignores both on that ground until the bump in #257. These two tests fail if anything
-    // in the build turns the feature on.
+    // RUSTSEC-2026-0649 and -0650 were bugs in serde_json's `raw_value` feature, fixed in 1.0.157.
+    // Mohar doesn't use the feature. These two tests fail if anything in the build turns it on, since
+    // a key in a hook payload would then stop being plain data.
     #[test]
     fn the_raw_value_key_is_an_ordinary_key_in_a_hook_payload() {
         let smuggled = raw_value_wrapped(r#"{"hook_event_name":"PreToolUse","tool_input":{}}"#);

@@ -41,7 +41,7 @@ to the [engineering bar](engineering-bar.md). Each phase ships as small pull req
 - Sampled re-checks of each reviewer's accepts by a second person, recorded as receipts, so a
   rubber-stamping flag can clear (#188).
 
-## Phase 5: benchmark (May to Aug 2027)
+## Phase 5: benchmark (May to Aug 2027), done
 
 - Public, reproducible benchmark: false promotion rate, time to demotion, prompts avoided at a fixed
   incident rate, poisoning reaching durable memory.
