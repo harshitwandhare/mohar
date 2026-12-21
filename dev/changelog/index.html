@@ -1637,6 +1637,10 @@ receipt format; each such change is called out.</p>
 <h2 id="unreleased"><a href="https://github.com/harshitwandhare/mohar/compare/v0.4.1...HEAD">Unreleased</a><a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li>A team dashboard on the website, <code>dashboard.html</code> (#313). Four views of one sample receipt log, for the
+  developer, the reviewer, the engineering manager and the project lead, all computed in the browser,
+  including a check of the hash chain. The sample comes from <code>tools/dashboard/sample.mjs</code> and is marked
+  as sample data.</li>
 <li>Google ADK plugin for Go, in <code>integrations/adk-go</code> (#57). Registered on the <code>Runner</code>, it asks the
   daemon before every tool call made by any agent or sub-agent on that runner, skips the tool on
   anything but an allow, and records a host outcome after the call. A model request that offers a
