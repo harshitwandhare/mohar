@@ -54,6 +54,14 @@ to the [engineering bar](engineering-bar.md). Each phase ships as small pull req
   each set to fail closed, and a CI check that refuses agent commits without verifying receipts.
 - Agent contributors on open-source repos: start untrusted, earn rights through merged, verified work.
 
+## Phase 8: team dashboards (Jan 2027 onward)
+
+- One receipt log, a view for each person on a team: what a developer's or intern's agent has earned
+  and what is still gated, the reviewer's queue and review load, trust and failures by team for the
+  engineering manager, and the chain check and AI Act mapping for the project lead.
+- A sample-data version on the website first, then `mohar dashboard` on a team's own log, fed by new
+  read endpoints on the daemon, with teams taken from the people directory.
+
 ## Phase 7: enterprise (alongside Phases 4 to 6)
 
 - Auditor evidence pack: an offline-verifiable export with control mappings and configurable retention.
