@@ -8,14 +8,7 @@ all-features = true
 # Any RustSec advisory (vulnerable, unsound or unmaintained) fails the build.
 version = 2
 yanked = "deny"
-ignore = [
-  # Both need serde_json's `raw_value` feature, which nothing in this workspace turns on (tests in
-  # crates/mohar-cli/src/hook.rs fail if something does). The fix, 1.0.157 (2026-12-07), comes in with #257.
-  { id = "RUSTSEC-2026-0649", reason = "raw_value feature not enabled; bump in #257" },
-  { id = "RUSTSEC-2026-0650", reason = "raw_value feature not enabled; bump in #257" },
-  # Needs a map with bool keys deserialized straight from JSON text; no type in this workspace has one.
-  { id = "RUSTSEC-2026-0659", reason = "no bool-keyed map is deserialized; bump in #257" },
-]
+ignore = []
 
 [licenses]
 version = 2
