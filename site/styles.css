@@ -296,6 +296,22 @@ figcaption { color: var(--soft); font-size: var(--s-small); margin-top: 10px; }
 .l-trust { background: #24361f; }
 @media (max-width: 900px) { .level-board { grid-template-columns: 1fr; } .level-tile { min-height: 0; } }
 
+/* Deadlines: a timeline, not a card grid. One bar runs under the dates; the nearest stop is in seal red. */
+.dl-board { list-style: none; padding: 0; margin: 40px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--edge); }
+.dl-tile { position: relative; padding-top: 28px; display: flex; flex-direction: column; gap: 10px; }
+.dl-tile::before { content: ""; position: absolute; top: 0; left: 0; right: calc(-1 * var(--edge)); height: 6px; background: var(--tile-2); }
+.dl-tile:last-child::before { right: 0; }
+.dl-tile.now::before { background: var(--seal); }
+.dl-tile p { margin: 0; max-width: 38ch; }
+.dl-date { font-weight: 800; font-size: clamp(36px, 3.6vw, 56px); letter-spacing: -0.03em; line-height: 1; }
+.dl-date span { display: block; color: var(--soft); }
+.dl-rule { font-weight: 500; font-size: var(--s-lead); margin-top: 8px; }
+.dl-gives { color: var(--ink); }
+@media (max-width: 900px) {
+  .dl-board { grid-template-columns: 1fr; gap: 40px; }
+  .dl-tile::before, .dl-tile:last-child::before { right: 0; }
+}
+
 /* Integrations: a wall of name tiles led by the heading tile. */
 .fit-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap-tile); }
 .fit-head { grid-column: span 2; grid-row: span 2; background: var(--seal); color: var(--seal-ink); border-radius: 4px; padding: 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }

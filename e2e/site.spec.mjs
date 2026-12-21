@@ -622,6 +622,24 @@ test('the integrations board shows which ones ship and which are planned', async
   }
 });
 
+// The deadlines are the reason a team adopts this before 2028. A date on the home page that the
+// compliance page doesn't give, or gives differently, is a claim nobody checked.
+test('the deadlines section gives only dates the compliance page gives, and says it is not legal advice', async ({ page }) => {
+  await page.goto('/');
+  const section = page.locator('section.deadlines');
+  await expect(section.getByRole('heading', { level: 2 })).toBeVisible();
+  const dates = (await section.locator('.dl-date').allTextContents()).map(d => d.replace(/\s+/g, ' ').trim());
+  expect(dates).toEqual(['2 December 2027', '11 December 2027', '2 August 2028']);
+  const compliance = readFileSync('docs/compliance.md', 'utf8');
+  for (const d of dates) expect(compliance, `docs/compliance.md gives ${d}`).toContain(`**${d}**`);
+  for (const tile of await section.locator('.dl-tile').all()) {
+    await expect(tile.locator('.dl-rule'), 'each date names its rule').not.toBeEmpty();
+    await expect(tile.locator('.dl-gives'), 'and what Mohar gives for it').not.toBeEmpty();
+  }
+  await expect(section).toContainText('not legal advice');
+  await expect(section.getByRole('link', { name: 'compliance page' })).toHaveAttribute('href', 'compliance.html');
+});
+
 test('the wordmark sits on the body size step', async ({ page }) => {
   await page.goto('/');
   const sizes = await page.evaluate(() => [

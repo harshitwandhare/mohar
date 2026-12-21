@@ -176,6 +176,29 @@ $ echo $?
     </div>
   </section>
 
+  <section class="deadlines reveal" id="deadlines" aria-labelledby="dl-h">
+    <h2 id="dl-h">Ready for December 2027</h2>
+    <p class="note">Two EU rules land within nine days of each other. Both ask for records of what software did and proof that people could step in. Mohar keeps those records for every agent action it sees, from the first day you run it.</p>
+    <ol class="dl-board">
+      <li class="dl-tile now">
+        <p class="dl-date">2&nbsp;December <span>2027</span></p>
+        <p class="dl-rule">EU AI Act, high-risk uses in Annex III</p>
+        <p class="dl-gives">Article 12 asks for automatic logs over the system&rsquo;s lifetime: every decision is logged as it happens, chained and signed. Article 14 asks that people can step in: actions outside an agent&rsquo;s earned limits go to a named person, and the approval binds to that exact action.</p>
+      </li>
+      <li class="dl-tile">
+        <p class="dl-date">11&nbsp;December <span>2027</span></p>
+        <p class="dl-rule">Cyber Resilience Act, full product requirements</p>
+        <p class="dl-gives">Buyers will ask whether the tools inside their products meet it. Mohar has private vulnerability reporting, a licence and advisory audit on every change, and signed build provenance for every release file.</p>
+      </li>
+      <li class="dl-tile">
+        <p class="dl-date">2&nbsp;August <span>2028</span></p>
+        <p class="dl-rule">EU AI Act, AI inside regulated products (Annex I)</p>
+        <p class="dl-gives">The same receipts and escalation apply when the agent is part of a product covered by EU safety law.</p>
+      </li>
+    </ol>
+    <p class="note">Mohar doesn&rsquo;t make an agent compliant on its own. It gives the deployer the records and controls these rules ask for. Dates are from Regulation (EU) 2026/1744 and the Cyber Resilience Act; this is an engineering map, not legal advice. Sources and open questions are on the <a href="compliance.html">compliance page</a>.</p>
+  </section>
+
   <section class="run reveal" id="run" aria-labelledby="run-h">
     <h2 id="run-h">See it run</h2>
     <p class="lede">A real recording of the CLI, 48 seconds. A read goes through, a push to main is refused, and so is the same push hidden behind <code>ls &amp;&amp;</code>. Then one word of the log is changed by hand, and <code>mohar verify</code> names the receipt.</p>
