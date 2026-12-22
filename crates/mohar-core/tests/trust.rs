@@ -590,3 +590,122 @@ fn successive_receipts_are_sampled_independently() {
     let rate = after_hit.iter().filter(|&&x| x).count() as f64 / after_hit.len() as f64;
     assert!((0.16..=0.24).contains(&rate), "{rate}");
 }
+
+#[test]
+fn standing_says_what_the_next_level_still_needs_and_asking_changes_nothing() {
+    let code = cap(Risk::Medium, true, 2);
+    let mut l = Ledger::new();
+    passes(&mut l, "fs.edit.code", 20, 0);
+    let before = format!("{l:?}");
+    let s = l.standing(A, "fs.edit.code", &code, 3 * DAY);
+    assert_eq!(
+        (s.level, s.since, s.passed, s.failed),
+        (ASK_FIRST, 0, 20, 0)
+    );
+    assert_eq!(s.latest, Some((0, true, "tests".to_string())));
+    let next = s.next.expect("a next level");
+    assert_eq!((next.level, next.not_before), (SUPERVISED, 7 * DAY));
+    assert_eq!((next.outcomes, next.lower_bound), (10.0, 0.80));
+    assert_eq!(
+        next.waiting_on,
+        ["days_at_level"],
+        "evidence is already there"
+    );
+    // At seven days the next decision promotes, so standing reports Supervised and the clock it
+    // would start, with what Trusted needs. The ledger itself doesn't move.
+    let s = l.standing(A, "fs.edit.code", &code, 7 * DAY);
+    assert_eq!((s.level, s.since), (SUPERVISED, 7 * DAY));
+    let next = s.next.expect("Trusted is next");
+    assert_eq!((next.level, next.not_before), (TRUSTED, 14 * DAY));
+    assert_eq!(
+        next.waiting_on,
+        ["days_at_level", "outcomes", "lower_bound"]
+    );
+    assert_eq!(format!("{l:?}"), before, "asking changed the ledger");
+    assert!((s.evidence - 20.0 * 0.5_f64.powf(7.0 / 30.0)).abs() < 1e-9);
+    assert!((s.lower_bound - wilson_lower(s.evidence, 0.0)).abs() < 1e-12);
+}
+
+#[test]
+fn standing_names_remediation_and_the_quiet_days_after_a_serious_failure() {
+    let code = cap(Risk::Medium, true, 2);
+    let mut l = Ledger::new();
+    passes(&mut l, "fs.edit.code", 40, 0);
+    l.record(A, "fs.edit.code", &fail(DAY, Severity::S3));
+    let s = l.standing(A, "fs.edit.code", &code, 2 * DAY);
+    assert_eq!((s.level, s.since, s.failed), (ASK_FIRST, DAY, 1));
+    assert_eq!(s.latest, Some((DAY, false, "tests".to_string())));
+    assert_eq!(
+        s.remediation.as_ref().map(|p| p.passes_left),
+        Some(REMEDIATION_PASSES)
+    );
+    let next = s.next.expect("a next level");
+    assert_eq!(
+        next.waiting_on,
+        ["remediation", "days_at_level", "quiet_after_serious"]
+    );
+    assert_eq!(
+        next.not_before,
+        15 * DAY,
+        "fourteen quiet days outlast seven at the level"
+    );
+}
+
+#[test]
+fn standing_has_no_next_level_at_the_stop_or_when_suspended() {
+    let push_main = cap(Risk::High, false, 2);
+    let docs = cap(Risk::Low, true, 2);
+    let mut l = Ledger::new();
+    passes(&mut l, "git.push.main", 200, 0);
+    let s = l.standing(A, "git.push.main", &push_main, 7 * DAY);
+    assert_eq!((s.level, s.next), (SUPERVISED, None), "never Trusted");
+    let capped = cap(Risk::Medium, true, 1);
+    let s = l.standing(A, "git.push.main", &capped, 7 * DAY);
+    assert_eq!((s.level, s.next), (SUPERVISED, None), "at its ceiling");
+    passes(&mut l, "fs.edit.docs", 40, 0);
+    l.record(A, "fs.edit.tests", &fail(DAY, Severity::S4));
+    let s = l.standing(A, "fs.edit.docs", &docs, 30 * DAY);
+    assert!(s.suspended);
+    assert_eq!((s.level, s.next), (ASK_FIRST, None));
+    assert_eq!(
+        l.entries().collect::<Vec<_>>(),
+        [
+            (A, "fs.edit.docs"),
+            (A, "fs.edit.tests"),
+            (A, "git.push.main")
+        ]
+    );
+}
+
+proptest! {
+    /// Standing reports the level a decision at the same moment is made at, whatever the history.
+    #[test]
+    fn standing_agrees_with_the_level_a_decision_would_use(
+        events in proptest::collection::vec((0u64..60, any::<bool>(), 0u8..4), 0..80),
+        now in 0u64..90,
+        ceiling in 0u8..3,
+    ) {
+        let spec = cap(Risk::Medium, true, ceiling);
+        let mut l = Ledger::new();
+        let mut events = events;
+        events.sort_by_key(|e| e.0);
+        for (day, ok, sev) in events {
+            let o = if ok {
+                pass(day * DAY)
+            } else {
+                fail(day * DAY, [Severity::S0, Severity::S1, Severity::S2, Severity::S3][usize::from(sev)])
+            };
+            // Decisions along the way move the clock, as they do in the daemon.
+            l.level(A, "fs.edit.code", &spec, day * DAY);
+            l.record(A, "fs.edit.code", &o);
+        }
+        let at = now * DAY;
+        let s = l.standing(A, "fs.edit.code", &spec, at);
+        let mut copy = l.clone();
+        prop_assert_eq!(s.level, copy.level(A, "fs.edit.code", &spec, at));
+        // Empty `waiting_on` means the next decision promotes, so the decision after it must.
+        if let Some(n) = s.next.filter(|n| n.waiting_on.is_empty()) {
+            prop_assert!(false, "standing already promoted, yet {} is still waiting", n.level);
+        }
+    }
+}
