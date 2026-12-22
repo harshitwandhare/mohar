@@ -54,6 +54,13 @@ to the [engineering bar](engineering-bar.md). Each phase ships as small pull req
   each set to fail closed, and a CI check that refuses agent commits without verifying receipts.
 - Agent contributors on open-source repos: start untrusted, earn rights through merged, verified work.
 
+## Phase 9: design system (Feb 2027)
+
+One documented design system for the site and the dashboard, so new pages look like the old ones without
+guessing. Tokens in `site/tokens.css`, the reference in [the design system page](design-system.md), a live
+specimen, a glass navigation layer with fallbacks for reduced transparency and higher contrast, and tests
+that keep raw colours and radii out of the stylesheets. Tracked in the "Phase 9: design system" milestone.
+
 ## Phase 8: team dashboards (Jan 2027 onward)
 
 - One receipt log, a view for each person on a team: what a developer's or intern's agent has earned

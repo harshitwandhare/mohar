@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Specimen · Mohar design system</title>
+<meta name="description" content="Every token and component of the Mohar design system, shown live.">
+<meta name="theme-color" content="#16130f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Marathi&family=Schibsted+Grotesk:wght@400;500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="specimen.css">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="assets/brand/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mohar">
+<meta property="og:title" content="Specimen · Mohar design system">
+<meta property="og:description" content="Every token and component of the Mohar design system, shown live.">
+<meta property="og:url" content="https://mohar-liard.vercel.app/specimen.html">
+<meta property="og:image" content="https://mohar-liard.vercel.app/assets/brand/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Mohar gold seal beside the words Mohar, Trust, earned.">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar glass">
+  <a class="wordmark" href="./" translate="no"><img src="assets/brand/mohar-mark-96.png" alt="" width="28" height="28">Mohar</a>
+  <nav aria-label="Primary"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav>
+  <details class="menu"><summary>Menu</summary><nav aria-label="Menu"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav></details>
+</header>
+<main id="main" class="specimen">
+  <section class="hero-name">
+    <h1>Design system specimen</h1>
+    <p class="lede">Every token and component the site is built from, rendered by your browser from <code>tokens.css</code>. The reasons behind each value are in the <a href="design-system.html">design system</a> document.</p>
+  </section>
+
+  <section aria-labelledby="sp-color">
+    <h2 id="sp-color">Colour</h2>
+    <h3>Ground and surfaces</h3>
+    <ul class="spec-grid">
+      <li><figure class="swatch"><div class="swatch-chip t-ground"></div><figcaption><b>Page background</b>--ground<br>#16130f</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-ground-deep"></div><figcaption><b>Code and terminal wells</b>--ground-deep<br>#0c0a08</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-surface-1"></div><figcaption><b>Content tiles</b>--surface-1<br>#1f1a15</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-surface-2"></div><figcaption><b>Raised tiles, fields</b>--surface-2<br>#2a231b</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-surface-3"></div><figcaption><b>Hover on surface-2</b>--surface-3<br>#3a3026</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-surface-inset"></div><figcaption><b>Sections set in</b>--surface-inset<br>#221d17</figcaption></figure></li>
+    </ul>
+    <h3>Labels</h3>
+    <ul class="spec-grid">
+      <li><figure class="swatch"><div class="swatch-chip t-label"></div><figcaption><b>Text, 15.3:1</b>--label<br>#ebe9e5</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-label-lede"></div><figcaption><b>Lead text</b>--label-lede<br>#d9d4cc</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-label-2"></div><figcaption><b>Supporting text, 8.5:1</b>--label-2<br>#b8ae9f</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-separator"></div><figcaption><b>Row hairlines</b>--separator<br>#2e2721</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-separator-strong"></div><figcaption><b>Strong outlines</b>--separator-strong<br>#4a4036</figcaption></figure></li>
+    </ul>
+    <h3>Brand</h3>
+    <ul class="spec-grid">
+      <li><figure class="swatch"><div class="swatch-chip t-seal"></div><figcaption><b>Primary action</b>--seal<br>#c2312a</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-seal-hover"></div><figcaption><b>Hover</b>--seal-hover<br>#a92a24</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-seal-press"></div><figcaption><b>Press</b>--seal-press<br>#8f231e</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-seal-deep"></div><figcaption><b>Wells on seal</b>--seal-deep<br>#7d1e19</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-seal-text"></div><figcaption><b>Red text, 4.97:1</b>--seal-text<br>#e0574d</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-gold"></div><figcaption><b>The seal metal</b>--gold<br>#c99a3e</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-brass"></div><figcaption><b>Background field</b>--brass<br>#6e5426</figcaption></figure></li>
+    </ul>
+    <h3>Trust states</h3>
+    <ul class="spec-grid">
+      <li><figure class="swatch"><div class="swatch-chip t-level-0"></div><figcaption><b>Ask first</b>--level-0<br>#2a231b</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-level-1"></div><figcaption><b>Supervised</b>--level-1<br>#4a3a1c</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-level-2"></div><figcaption><b>Trusted</b>--level-2<br>#24361f</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-ok"></div><figcaption><b>Passed, allowed</b>--ok<br>#7fb37a</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-ok-fill"></div><figcaption><b>Allowed stamp</b>--ok-fill<br>#3f6b3c</figcaption></figure></li>
+    </ul>
+    <h3>Data series</h3>
+    <ul class="spec-grid">
+      <li><figure class="swatch"><div class="swatch-chip t-series-ran"></div><figcaption><b>Chart: ran</b>--series-ran<br>#5b9bd5</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-series-asked"></div><figcaption><b>Chart: asked</b>--series-asked<br>#c98f2a</figcaption></figure></li>
+      <li><figure class="swatch"><div class="swatch-chip t-series-refused"></div><figcaption><b>Chart: refused</b>--series-refused<br>#d9473f</figcaption></figure></li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="sp-mat">
+    <h2 id="sp-mat">Materials</h2>
+    <p class="note">Three thicknesses of glass over the hero picture. Turn on reduced transparency or higher contrast in your system settings and all three turn solid.</p>
+    <div class="spec-glass">
+      <div class="glass glass-thin"><p><b>--glass-thin</b></p><p>Controls over content</p></div>
+      <div class="glass"><p><b>--glass</b></p><p>Header, tab bar, footer card</p></div>
+      <div class="glass glass-thick"><p><b>--glass-thick</b></p><p>Open menus</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="sp-shape">
+    <h2 id="sp-shape">Corner radii</h2>
+    <div class="spec-row">
+      <div class="spec-radius r-xs">xs 6</div><div class="spec-radius r-sm">sm 10</div><div class="spec-radius r-md">md 16</div><div class="spec-radius r-lg">lg 24</div><div class="spec-radius r-xl">xl 32</div><div class="spec-radius r-pill">pill</div>
+    </div>
+  </section>
+
+  <section aria-labelledby="sp-space">
+    <h2 id="sp-space">Space</h2>
+    <div class="spec-space">
+      <div><i class="sp-1"></i>--sp-1 4px</div><div><i class="sp-2"></i>--sp-2 8px</div><div><i class="sp-3"></i>--sp-3 12px</div><div><i class="sp-4"></i>--sp-4 16px</div><div><i class="sp-5"></i>--sp-5 24px</div><div><i class="sp-6"></i>--sp-6 32px</div><div><i class="sp-7"></i>--sp-7 48px</div><div><i class="sp-8"></i>--sp-8 64px</div>
+    </div>
+  </section>
+
+  <section aria-labelledby="sp-type" class="spec-type">
+    <h2 id="sp-type">Type</h2>
+    <code>--s-display</code><p class="ty-display">Trust, earned.</p>
+    <code>--s-heading</code><p class="ty-heading">How trust moves</p>
+    <code>--s-title</code><p class="ty-title">Run migrations (gated)</p>
+    <code>--s-lead</code><p class="ty-lead">Every decision is sealed with a receipt.</p>
+    <code>--s-body</code><p class="ty-body">Mohar watches what an AI agent does and checks whether the result was right.</p>
+    <code>--s-small</code><p class="ty-small">10 verified outcomes and a lower bound of 0.80.</p>
+  </section>
+
+  <section aria-labelledby="sp-comp">
+    <h2 id="sp-comp">Components</h2>
+    <h3>Buttons</h3>
+    <p class="actions"><a class="button" href="#sp-comp">Primary <span class="arrow" aria-hidden="true">→</span></a><a class="button quiet" href="#sp-comp">Secondary</a></p>
+    <h3>Segmented control</h3>
+    <div class="spec-row"><div class="roles glass spec-roles" role="group" aria-label="Example segmented control"><button type="button" aria-pressed="true">Developer</button><button type="button" aria-pressed="false">Reviewer</button><button type="button" aria-pressed="false">Manager</button></div></div>
+    <h3>Board</h3>
+    <div class="spec-board">
+      <div class="l-ask"><p class="ty-title">Ask first</p><p>Every action goes to a person.</p></div>
+      <div class="l-sup"><p class="ty-title">Supervised</p><p>Low-risk actions run, 20% sampled.</p></div>
+      <div class="l-trust"><p class="ty-title">Trusted</p><p>Actions run inside the capability's gates.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer class="close">
+  <div class="colophon glass">
+    <div class="colophon-head">
+      <img src="assets/brand/mohar-mark-96.png" alt="" width="56" height="56">
+      <p class="colophon-name"><span translate="no">Mohar</span><span class="deva" lang="mr" translate="no">मोहर</span></p>
+      <p class="colophon-line">Trust that agents earn, one capability at a time, and a signed receipt for every decision.</p>
+    </div>
+    <dl class="colophon-rows">
+      <div><dt><code>"product"</code></dt><dd><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="dashboard.html">Team dashboard</a><a href="https://harshitwandhare.github.io/mohar/latest/getting-started/">Install</a><a href="https://harshitwandhare.github.io/mohar/latest/cli/">CLI reference</a><a href="https://github.com/harshitwandhare/mohar/releases">Releases</a></dd></div>
+      <div><dt><code>"project"</code></dt><dd><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="engineering-bar.html">Engineering bar</a><a href="compliance.html">Compliance</a><a href="design-system.html">Design system</a></dd></div>
+      <div><dt><code>"community"</code></dt><dd><a href="https://github.com/harshitwandhare/mohar">GitHub</a><a href="https://github.com/harshitwandhare/mohar/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/harshitwandhare/mohar/blob/main/SECURITY.md">Security</a><a href="business-model.html">How it sustains itself</a></dd></div>
+      <div><dt><code>"about"</code></dt><dd><a href="name.html">About the name</a><a href="integrations.html">Integrations</a><a href="llms.txt">llms.txt</a></dd></div>
+      <div><dt><code>"license"</code></dt><dd><span>Apache-2.0</span></dd></div>
+    </dl>
+  </div>
+  <p class="credits">Apache-2.0. The specimen page shows the tokens in site/tokens.css as they render in your browser.</p>
+</footer>
+</body>
+</html>

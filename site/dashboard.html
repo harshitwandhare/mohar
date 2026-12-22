@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Marathi&family=Schibsted+Grotesk:wght@400;500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="dashboard.css">
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -28,7 +29,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="bar">
+<header class="bar glass">
   <a class="wordmark" href="./" translate="no"><img src="assets/brand/mohar-mark-96.png" alt="" width="28" height="28">Mohar</a>
   <nav aria-label="Primary"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav>
   <details class="menu"><summary>Menu</summary><nav aria-label="Menu"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav></details>
@@ -41,7 +42,7 @@
     <p class="sample-flag"><strong>Sample data.</strong> Eight made-up people and six agents over six weeks, written by <a href="https://github.com/harshitwandhare/mohar/blob/main/tools/dashboard/sample.mjs">a script in the repo</a>. The receipts follow the real format and form a real SHA-256 chain. They aren&rsquo;t signed, because a public page can&rsquo;t hold a signing key. <a href="assets/dashboard/receipts.jsonl">Download the log</a></p>
   </section>
 
-  <div class="roles" role="tablist" aria-label="Whose view">
+  <div class="roles glass" role="tablist" aria-label="Whose view">
     <button role="tab" id="tab-dev" aria-controls="view-dev" aria-selected="true" type="button">Developer</button>
     <button role="tab" id="tab-rev" aria-controls="view-rev" aria-selected="false" tabindex="-1" type="button">Reviewer</button>
     <button role="tab" id="tab-mgr" aria-controls="view-mgr" aria-selected="false" tabindex="-1" type="button">Engineering manager</button>
@@ -113,11 +114,19 @@
 </main>
 
 <footer class="close">
-  <div class="foot-cols">
-    <nav aria-label="Product"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="dashboard.html">Team dashboard</a><a href="https://harshitwandhare.github.io/mohar/latest/getting-started/">Install</a><a href="https://harshitwandhare.github.io/mohar/latest/cli/">CLI reference</a><a href="https://github.com/harshitwandhare/mohar/releases">Releases</a></nav>
-    <nav aria-label="Project"><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="engineering-bar.html">Engineering bar</a><a href="compliance.html">Compliance</a></nav>
-    <nav aria-label="Community"><a href="https://github.com/harshitwandhare/mohar">GitHub</a><a href="https://github.com/harshitwandhare/mohar/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/harshitwandhare/mohar/blob/main/SECURITY.md">Security</a><a href="business-model.html">How it sustains itself</a></nav>
-    <nav aria-label="About"><a href="name.html">About the name</a><a href="integrations.html">Integrations</a><a href="llms.txt">llms.txt</a></nav>
+  <div class="colophon glass">
+    <div class="colophon-head">
+      <img src="assets/brand/mohar-mark-96.png" alt="" width="56" height="56">
+      <p class="colophon-name"><span translate="no">Mohar</span><span class="deva" lang="mr" translate="no">मोहर</span></p>
+      <p class="colophon-line">Trust that agents earn, one capability at a time, and a signed receipt for every decision.</p>
+    </div>
+    <dl class="colophon-rows">
+      <div><dt><code>"product"</code></dt><dd><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="dashboard.html">Team dashboard</a><a href="https://harshitwandhare.github.io/mohar/latest/getting-started/">Install</a><a href="https://harshitwandhare.github.io/mohar/latest/cli/">CLI reference</a><a href="https://github.com/harshitwandhare/mohar/releases">Releases</a></dd></div>
+      <div><dt><code>"project"</code></dt><dd><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="engineering-bar.html">Engineering bar</a><a href="compliance.html">Compliance</a><a href="design-system.html">Design system</a></dd></div>
+      <div><dt><code>"community"</code></dt><dd><a href="https://github.com/harshitwandhare/mohar">GitHub</a><a href="https://github.com/harshitwandhare/mohar/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/harshitwandhare/mohar/blob/main/SECURITY.md">Security</a><a href="business-model.html">How it sustains itself</a></dd></div>
+      <div><dt><code>"about"</code></dt><dd><a href="name.html">About the name</a><a href="integrations.html">Integrations</a><a href="llms.txt">llms.txt</a></dd></div>
+      <div><dt><code>"license"</code></dt><dd><span>Apache-2.0</span></dd></div>
+    </dl>
   </div>
   <p class="credits">Apache-2.0. Sample data only; every person on this page is made up.</p>
 </footer>
