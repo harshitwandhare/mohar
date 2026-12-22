@@ -1,10 +1,10 @@
 # Mohar receipts, format version 1
 
-Spec version 1.12.1
+Spec version 1.12.2
 
 This document describes the receipts and checkpoints Mohar writes, apart from the Rust code, so a
 verifier can be written in any language. It covers receipt format `v: 1`. The reference implementation is
-`crates/mohar-core` in this repository; [`spec/vectors/check.py`](vectors/check.py) is a second,
+`crates/mohar-core` in this repository. [`spec/vectors/check.py`](vectors/check.py) is a second,
 independent one in Python. Where this document and either implementation disagree, that is a bug in one
 of the three, and the [test vectors](vectors/README.md) decide which.
 
@@ -58,11 +58,11 @@ Rules for every receipt:
   that does. The canonical bytes are built from the receipt as written, so an implementation that dropped
   unknown keys while parsing would verify a receipt carrying a field nobody signed.
 - The optional keys are written only when they say something. `decision.review` MUST be absent or
-  `true`; `false` MUST fail. `decision.to`, when present, MUST be a non-empty array of strings; `[]` MUST fail. `verification.reviewer` and
-  `verification.review_secs` MUST be absent or set; `null` MUST fail. A `human` outcome without both
-  still verifies, but the reference daemon doesn't let it change trust. `verification` and `person` MUST each be absent or an object; `null` MUST
-  fail. Inside `person`, `lesson` and `until` MUST be absent or set; `null` MUST fail. `person.wrong` MUST
-  be absent or `true`; `false` MUST fail.
+  `true`. `false` MUST fail. `decision.to`, when present, MUST be a non-empty array of strings. `[]` MUST fail. `verification.reviewer` and
+  `verification.review_secs` MUST be absent or set. `null` MUST fail. A `human` outcome without both
+  still verifies, but the reference daemon doesn't let it change trust. `verification` and `person` MUST each be absent or an object. `null` MUST
+  fail. Inside `person`, `lesson` and `until` MUST be absent or set. `null` MUST fail. `person.wrong` MUST
+  be absent or `true`. `false` MUST fail.
 - A key MUST NOT appear twice in one object. A verifier MUST fail a line that repeats one.
 - `seq`, `decision.level`, `verification.of`, `verification.review_secs` and `person.until` are
   integers from 0 to 2^53 - 1 (9007199254740991). Writers MUST keep them in that range, and a verifier
@@ -70,7 +70,7 @@ Rules for every receipt:
   two integers can share one spelling, and libraries disagree on which of them still have a canonical
   form: some refuse them all, some still write the ones that survive a round trip through a float, such
   as 2^53. The rule doesn't depend on which library a verifier uses.
-- `ts` is recorded, not checked. Nothing in this format proves when a receipt was written; the checkpoints
+- `ts` is recorded, not checked. Nothing in this format proves when a receipt was written. The checkpoints
   published outside the machine (section 6) bound it in time.
 
 ## 3. Canonical form, hash and signature
@@ -95,7 +95,7 @@ A log is a sequence of receipts, oldest first.
 
 Editing, removing or reordering any receipt therefore breaks the chain at a known position, unless whoever
 did it holds the signing key and signs everything after it again. Removing receipts from the end leaves a
-shorter chain that still verifies; only a checkpoint kept somewhere else shows it (section 6).
+shorter chain that still verifies. Only a checkpoint kept somewhere else shows it (section 6).
 
 ## 5. Outcomes
 
@@ -111,17 +111,17 @@ A receipt that records the checked outcome of an earlier decision carries `verif
 An outcome receipt MUST name, in `of`, an earlier receipt that is itself a decision (has no
 `verification`), and MUST repeat that decision's `agent`, `action` and `decision` exactly. These rules are
 part of Level 3 (section 8). The reference verifier writes outcomes this way but doesn't yet refuse a log
-that breaks them; `check.py` checks them on `v1.json`.
+that breaks them. `check.py` checks them on `v1.json`.
 
 A `recheck` is the exception: its `of` names an earlier `human` outcome receipt with `result` `pass`, and
 it repeats that receipt's `agent`, `action` and `decision`. It carries `reviewer` and `review_secs`, its
 `reviewer` MUST differ from the checked outcome's, and its `result` is `pass` or `fail`. It says whether the
-first reviewer was still reading; it is not an outcome of the agent's action, and the reference daemon
+first reviewer was still reading. It is not an outcome of the agent's action, and the reference daemon
 never counts it toward the agent's trust. A passed re-check clears that reviewer's rubber-stamping flag.
 
 ### 5.1 Person acts
 
-Added in spec 1.2.0; `approve` added in 1.3.0, `refuse` in 1.4.0, `wrong` in 1.10.0 and `withdraw` in 1.11.0. A person can
+Added in spec 1.2.0. `approve` added in 1.3.0, `refuse` in 1.4.0, `wrong` in 1.10.0 and `withdraw` in 1.11.0. A person can
 change the trust state in six ways, and each one is a receipt of its own that carries `person`:
 
 | Key | Type | Meaning |
@@ -140,7 +140,7 @@ object without `by`. `decision` is `{"result": "allow", "level": 0, "by": "human
 A person receipt MUST NOT carry `verification`. `lesson` MUST be present exactly when `act` is `promote` or `withdraw`,
 `until` exactly when it is `extend`, and `action.capability` MUST be empty exactly when it is `release`.
 A person receipt is never a decision waiting for an outcome. These rules are part of Level 3, like
-section 5's; the reference daemon writes person receipts this way and, when it replays a log, lets one
+section 5's. The reference daemon writes person receipts this way and, when it replays a log, lets one
 that breaks them change nothing.
 
 A `withdraw` says the person judged that lesson wrong. Its `agent.id` is the lesson's agent and its
@@ -149,8 +149,8 @@ agent nor the team, no release brings it back, and a later `promote` of it chang
 again changes nothing either.
 
 `approve` and `refuse` receipts are different in one way: `agent` and `action` are the escalated action itself,
-copied exactly, so what was answered is signed rather than pointed to. `action.tool` is the host's tool,
-never `mohar`, `action.capability` is not empty and `lesson` is absent; `until` is present on `approve` and
+copied exactly, so the receipt signs the very action that was answered. `action.tool` is the host's tool,
+never `mohar`, `action.capability` is not empty and `lesson` is absent. `until` is present on `approve` and
 absent on `refuse`, and `wrong` is absent on every act but `refuse`. `by` SHOULD be one of the escalation's
 `decision.to`. Either answer closes every escalated decision of that action by that agent. A `refuse` with
 `wrong` that closed an escalation is evidence against the agent: the reference daemon counts it as a
@@ -158,12 +158,12 @@ minor failure on `action.capability`. A `refuse` without it says only that the a
 bound to the SHA-256 of the action's canonical form (RFC 8785, the four `action` keys only), which is what
 the person was shown. An approval lets the next
 decision for exactly that action, before `until`, be `{"result": "allow", "by": "human"}`. That decision
-uses the approval up; a later one needs another.
+uses the approval up. A later one needs another.
 
 A decision with `by` `predicted` (section 2) is a yes that a model of one person's past answers gave
 for them, without asking. Its `decision.to` names that person and nobody else, and its `result` is
 `allow`. The reference daemon writes one only on a low-risk, reversible capability the person switched
-prediction on for, inside the paths and daily count they set; how sure the model was is not recorded.
+prediction on for, inside the paths and daily count they set. How sure the model was is not recorded.
 
 A decision with `by` `budget` is a request held because the people it would have gone to had used up the
 hourly budget they set. Its `result` is `deny` and its `decision.to` names those people. Nobody was asked,
@@ -173,7 +173,7 @@ receipts that name them, so a log rebuilds the counts without any other state. T
 in the policy, not the log.
 
 A decision with `by` `timeout` (added in 1.9.0) is a question that everyone on the chain had their time to
-answer and nobody did. Its `result` is `deny` and it has no `decision.to`; the earlier `escalate` receipts
+answer and nobody did. Its `result` is `deny` and it has no `decision.to`. The earlier `escalate` receipts
 for the same action by the same agent name who was asked, each with the level it had reached. It closes
 every one of them, so an `approve` for that action after it SHOULD be refused. Like a `budget` decision it
 says nothing about the agent: a verifier MUST NOT read it as a gate stop. The timeout is in the policy, not
@@ -271,12 +271,12 @@ until then no log can claim it.
 The spec has its own version number, `MAJOR.MINOR.PATCH`, separate from the `mohar` crates. A release of
 one doesn't force a release of the other.
 
-- **MAJOR** changes the receipt's `v`. Anything that changes the bytes of an existing receipt, or turns a
+- A major version changes the receipt's `v`. Anything that changes the bytes of an existing receipt, or turns a
   log that verified into one that doesn't, is a major change.
-- **MINOR** adds something optional: a new key that is absent unless used, or a new level. Logs that were
+- A minor version adds something optional: a new key that is absent unless used, or a new level. Logs that were
   valid stay valid. Because unknown keys fail (section 2), a verifier written for an older minor version
-  fails a receipt that uses a newer key; that is deliberate, since it can't check what it doesn't know.
-- **PATCH** clarifies wording or adds test vectors, and changes no rule.
+  fails a receipt that uses a newer key. That is deliberate, since it can't check what it doesn't know.
+- A patch version clarifies wording or adds test vectors, and changes no rule.
 
 Every version is listed in [the changelog](../CHANGELOG.md) under the crate release that first ships it.
 
@@ -310,7 +310,7 @@ python spec/vectors/check.py --log .mohar --pinned-key owner.key --checkpoints p
   reach. Publish checkpoints often, to a place they can't change.
 - A verifier that reads the key from the log directory checks only that the log agrees with itself. Pin
   the key.
-- The format records decisions and outcomes; it doesn't make them correct.
+- The format records decisions and outcomes. It doesn't make them correct.
 
 ## 12. Mapping to other formats
 

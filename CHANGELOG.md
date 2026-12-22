@@ -9,6 +9,10 @@ receipt format; each such change is called out.
 
 ### Added
 
+- A test that keeps the docs in plain sentences: it fails on an em-dash, a semicolon joining two
+  sentences, a bold-label bullet or a stock marketing word in any markdown the docs site shows. The docs,
+  the README and the site copy were rewritten to pass it. Receipt spec 1.12.2 is that rewording only, with
+  no rule changed (#320).
 - One design system for the site and the dashboard (#318). Every colour, radius, space, type size and
   duration now lives in `site/tokens.css`, documented in `docs/design-system.md` and shown live on
   `specimen.html`. The header, menu, role switcher and footer are glass, and turn solid for readers who ask

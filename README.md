@@ -53,17 +53,14 @@ Nothing here is production-ready yet.
 
 ## Why
 
-Coding agents already run with real permissions on real machines. The ways we limit them today are
-blunt:
+Coding agents already run with real permissions on real machines, and the ways we limit them today are
+blunt. A static allowlist applies the same rule on day one and on day five hundred, however the agent
+has behaved. Some orchestrators enforce tool limits only by telling the model what it may not do.
 
-- **Static allowlists.** The same rule applies on day one and on day five hundred, no matter how the
-  agent has behaved.
-- **Prompts asking the model to behave.** Some orchestrators enforce tool limits only by telling the
-  model what it may not do.
-- **Approval prompts for everything.** People stop reading them. In March 2026 Anthropic wrote that users
-  accept 93% of Claude Code's manual permission prompts.
-- **One trust score per agent.** Being good at editing docs says nothing about being safe with
-  database migrations, and an average can hide a failure that should have been a hard stop.
+Asking a person about everything doesn't work either, because people stop reading the prompts. In March
+2026 Anthropic wrote that users accept 93% of Claude Code's manual permission prompts. A single trust
+score per agent is no better: being good at editing docs says nothing about being safe with database
+migrations, and an average can hide a failure that should have been a hard stop.
 
 Mohar ties an agent's authority to its verified record, one capability at a time.
 
@@ -72,12 +69,12 @@ Mohar ties an agent's authority to its verified record, one capability at a time
 Mohar runs beside the tools you already use. It doesn't replace your orchestrator, your identity
 provider or your policy engine.
 
-1. **Record.** Each action an agent takes is written to a local, hash-chained log and signed.
-2. **Verify.** The outcome is checked by something that doesn't guess: tests, a diff review, a replay,
+1. Each action an agent takes is written to a local, hash-chained log and signed.
+2. Its outcome is checked by something that doesn't guess: tests, a diff review, a replay,
    or a human accepting the work. A model's opinion of itself never counts as verification.
-3. **Score per capability.** Trust is tracked separately for each kind of action (edit tests, run
+3. Trust is tracked separately for each kind of action (edit tests, run
    migrations, push to a branch), with hard gates that no score can average away.
-4. **Decide.** Inside earned limits, the action runs. Outside them, it goes to the right person, along
+4. Inside earned limits, the action runs. Outside them, it goes to the right person, along
    with what the agent has done before and what that person usually decides. One failure on a gated
    capability demotes the agent immediately.
 

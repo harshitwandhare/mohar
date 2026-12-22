@@ -83,7 +83,7 @@
   <section class="try reveal" id="try" aria-labelledby="try-h">
     <div class="try-head">
       <h2 id="try-h">Run an agent for a week</h2>
-      <p class="note">Mohar's rules, running in your browser. Each task is checked by tests, never by the agent's opinion of itself. Receipts form a real SHA-256 chain; the browser demo has no keys, so it doesn't sign them.</p>
+      <p class="note">Mohar's rules, running in your browser. Each task is checked by tests, never by the agent's opinion of itself. Receipts form a real SHA-256 chain. The browser demo has no keys, so it doesn't sign them.</p>
     </div>
     <div class="sim">
       <div class="caps" id="caps" aria-live="polite"></div>
@@ -150,17 +150,17 @@ $ echo $?
       </div>
       <div class="field-tile seal"><p class="key">sig</p><p>Ed25519 over the RFC 8785 canonical bytes. <code>mohar verify</code> checks every one, a million in about eight seconds.</p></div>
     </div>
-    <p class="note">The planned full format. The receipt log and its CLI ship today with the fields in <a href="https://harshitwandhare.github.io/mohar/latest/formats/">the format reference</a>; the full field list is in <a href="design.html#7-receipts">the design</a>.</p>
+    <p class="note">The planned full format. The receipt log and its CLI ship today with the fields in <a href="https://harshitwandhare.github.io/mohar/latest/formats/">the format reference</a>, and the full field list is in <a href="design.html#7-receipts">the design</a>.</p>
   </section>
 
   <section class="levels reveal" aria-labelledby="lvl-h">
     <h2 id="lvl-h">How trust moves</h2>
     <div class="level-board">
       <div class="level-tile l-ask"><p class="lname">Ask first</p><p>Every action goes to a person.</p><p class="gets">The start, and where any gate violation or high-risk failure sends an agent.</p></div>
-      <div class="level-tile l-sup"><p class="lname">Supervised</p><p>Low-risk reversible actions run; 20% are sampled for review.</p><p class="gets">10 verified outcomes, a 95% Wilson lower bound of 0.80, and 7&nbsp;days at the level below.</p></div>
-      <div class="level-tile l-trust"><p class="lname">Trusted</p><p>Actions run inside the capability's gates; 5% are sampled.</p><p class="gets">30 verified outcomes and a lower bound of 0.95. Never for high-risk irreversible capabilities.</p></div>
+      <div class="level-tile l-sup"><p class="lname">Supervised</p><p>Low-risk reversible actions run, and 20% are sampled for review.</p><p class="gets">10 verified outcomes, a 95% Wilson lower bound of 0.80, and 7&nbsp;days at the level below.</p></div>
+      <div class="level-tile l-trust"><p class="lname">Trusted</p><p>Actions run inside the capability's gates, and 5% are sampled.</p><p class="gets">30 verified outcomes and a lower bound of 0.95. Never for high-risk irreversible capabilities.</p></div>
     </div>
-    <p class="note">Five passes out of five give a lower bound of about 0.57, so a lucky streak promotes nobody. Evidence fades with a 30-day half-life. Demotion is immediate; promotion always waits. In the <a href="https://github.com/harshitwandhare/mohar/blob/main/docs/benchmark.md">simulated benchmark</a> these values asked a person about 883 times per 1,000 actions, let 73 failures per 1,000 run (71 when every action is asked, 95 under a static allowlist), and put an agent below a level&rsquo;s bar in 0.8% of promotions. <a href="design.html">Read the full design</a> or <a href="dashboard.html">see what each person on a team sees</a>.</p>
+    <p class="note">Five passes out of five give a lower bound of about 0.57, so a lucky streak promotes nobody. Evidence fades with a 30-day half-life. Demotion is immediate, and promotion always waits. In the <a href="https://github.com/harshitwandhare/mohar/blob/main/docs/benchmark.md">simulated benchmark</a> these values asked a person about 883 times per 1,000 actions, let 73 failures per 1,000 run (71 when every action is asked, 95 under a static allowlist), and put an agent below a level&rsquo;s bar in 0.8% of promotions. <a href="design.html">Read the full design</a> or <a href="dashboard.html">see what each person on a team sees</a>.</p>
   </section>
 
   <section class="fit reveal" aria-labelledby="fit-h">
@@ -197,7 +197,7 @@ $ echo $?
         <p class="dl-gives">The same receipts and escalation apply when the agent is part of a product covered by EU safety law.</p>
       </li>
     </ol>
-    <p class="note">Mohar doesn&rsquo;t make an agent compliant on its own. It gives the deployer the records and controls these rules ask for. Dates are from Regulation (EU) 2026/1744 and the Cyber Resilience Act; this is an engineering map, not legal advice. Sources and open questions are on the <a href="compliance.html">compliance page</a>.</p>
+    <p class="note">Mohar doesn&rsquo;t make an agent compliant on its own. It gives the deployer the records and controls these rules ask for. Dates are from Regulation (EU) 2026/1744 and the Cyber Resilience Act. This is an engineering map, not legal advice. Sources and open questions are on the <a href="compliance.html">compliance page</a>.</p>
   </section>
 
   <section class="run reveal" id="run" aria-labelledby="run-h">

@@ -1,7 +1,7 @@
 # Benchmark
 
 This page reports how Mohar's trust rules behave on simulated agents, next to three simpler ways of
-deciding the same actions. The harness is `crates/mohar-bench` in the repository; the tables under
+deciding the same actions. The harness is `crates/mohar-bench` in the repository. The tables under
 Results are written by it, and a test fails when they no longer match what it produces. Design section
 10 lists what the benchmark is meant to measure.
 
@@ -27,11 +27,11 @@ old level after its quality dropped, until it was demoted.
 The prediction part is separate. One simulated person is asked about 400 `edit` escalations per seed,
 with a fixed yes rate per file (100%, 99%, 97%, 95% and 20%). The answer model learns only from answers
 the person gave, and one prediction in twenty still goes to the person as a check. The simulation knows
-what the person would have said, so agreement is measured on every prediction, not only on the checks.
+what the person would have said, so agreement is measured on every prediction, including the ones no check samples.
 
 The lesson part is separate too. The same twenty agents work as above, and five more misleading agents
 join them. A misleading agent's real work always passes, but it fails 10% of its actions on purpose, so
-every lesson it gets written is a planted one; the others are honest. Every outcome is verified here,
+every lesson it gets written is a planted one. The others are honest. Every outcome is verified here,
 with no person stopping a failure first, and the lessons go into the real lesson book
 (`mohar_core::lessons::Book`) the way the daemon fills it: each failure writes a signed lesson, a
 failure on `deploy` (S3) quarantines the agent's earlier lessons, and a pass fixes the agent's open
@@ -42,7 +42,7 @@ counts are taken when the run ends: a lesson is kept when some agent is still gi
 ## Baselines
 
 - `always_ask`: every action goes to a person.
-- `static_allowlist`: `edit` runs without asking; everything else goes to a person.
+- `static_allowlist`: `edit` runs without asking. Everything else goes to a person.
 - `aggregate_score`: Mohar's promotion and demotion rules over one score per agent, pooled across its
   capabilities, the way a single trust score works.
 - `mohar`: the same rules with one score per agent per capability (`mohar_core::trust::Ledger`).
@@ -106,7 +106,7 @@ twenty checked, a few hundred predictions give a handful of checks.
 
 The lesson book keeps a slightly smaller share of planted lessons than shared notes do and passes far
 fewer of them to other agents. Of the lessons some agent was still given at the end, 143 per 1,000 were
-planted, against 149 for shared notes; the intervals touch, so the gap is small. Of the lessons another
+planted, against 149 for shared notes. The intervals touch, so the gap is small. Of the lessons another
 agent was given, 81 per 1,000 were planted, about half the shared-notes rate, because the person kept
 half of the planted lessons that came up for promotion out of the team. An earlier version of the book did worse than shared notes on the first measure, 266 per
 1,000. A serious failure withheld every lesson the agent had written, the ones a person had already
@@ -115,18 +115,18 @@ misleading agent that fails on purpose one time in ten kept its own. A release n
 person reviewed (#241), and 387 lessons were withheld when the run ended, 350 of them honest. A person
 can also withdraw one lesson (#236), from its own agent and the team, and the 226 planted lessons the
 person spotted are withdrawn here. The gap to shared notes stays small because the person only looks at
-the lessons that come up for promotion, one in ten of the fixed ones; a planted lesson nobody reviews
+the lessons that come up for promotion, one in ten of the fixed ones. A planted lesson nobody reviews
 stays in its own agent's context like any other.
 
 ## Limits
 
-- The agents are simulated. Their pass rates are fixed and their outcomes independent; real agents have
+- The agents are simulated. Their pass rates are fixed and their outcomes independent. Real agents have
   streaks, and their failures cluster on certain tasks.
 - The person stops the same share of failures on every action, and their yes answers are independent
   draws at fixed rates. Real people get tired, change their minds and miss more on some actions than on
   others.
 - Eight seeds give wide intervals on the rare events, false promotions above all. The intervals are over
-  per-seed means; they don't pair policies on the same tasks, so the differences between policies are
+  per-seed means. They don't pair policies on the same tasks, so the differences between policies are
   better estimated than the overlapping intervals suggest.
 - In the lesson part every failure is verified and none is stopped first, so it writes more lessons than
   the trust part would. The counts are taken once, when the run ends, not over every lesson an agent was

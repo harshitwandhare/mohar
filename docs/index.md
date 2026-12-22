@@ -8,20 +8,20 @@ an agent hasn't earned to a person.
 !!! note "Status"
     Mohar is early. Released in 0.4: the receipt log and `mohar` CLI, the trust engine with gates,
     the daemon and the Claude Code plugin, escalation to the right person, predicted answers, a proxy
-    for stdio MCP servers and the [benchmark](benchmark.md). Other hosts are in progress; the
+    for stdio MCP servers and the [benchmark](benchmark.md). Other hosts are in progress. The
     [roadmap](ROADMAP.md) and its milestones say exactly what exists.
 
 ## Start here
 
-- **[Install and first log](getting-started.md)**: install `mohar`, record decisions, verify the chain,
+- [Install and first log](getting-started.md) walks through it: install `mohar`, record decisions, verify the chain,
   and see what happens when someone edits or truncates it.
-- **[CLI reference](cli.md)**: every command and flag.
-- **[Design](design.md)**: capabilities, trust levels and the rules that move them, verification,
+- The [CLI reference](cli.md) lists every command and flag.
+- The [design](design.md) covers capabilities, trust levels and the rules that move them, verification,
   escalation, receipts, privacy and the threat model.
-- **[Receipts and checkpoints](formats.md)**: the formats, with test vectors and an independent checker.
-- **[Integrations](integrations.md)**: how Mohar plugs into Claude Code, Codex, CAO, ADK, MCP and A2A,
+- [Receipts and checkpoints](formats.md) gives the formats, with test vectors and an independent checker.
+- [Integrations](integrations.md) explains how Mohar plugs into Claude Code, Codex, CAO, ADK, MCP and A2A,
   and how strong each seam is.
-- **[Compliance](compliance.md)**: how Mohar maps onto HIPAA, GDPR, SOC 2, ISO 27001 and 42001 and the
+- [Compliance](compliance.md) shows how Mohar maps onto HIPAA, GDPR, SOC 2, ISO 27001 and 42001 and the
   EU AI Act, control by control.
 
 ## Versions

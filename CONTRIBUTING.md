@@ -7,7 +7,7 @@ correctness is high, and that applies to everyone.
 
 1. Every change starts from an issue. Comment on it before you start so work isn't duplicated.
 2. Branch, make one focused change, and open a pull request that links the issue.
-3. CI must be green. A maintainer reviews every pull request; nothing merges unreviewed.
+3. CI must be green. A maintainer reviews every pull request. Nothing merges unreviewed.
 
 ## Sign-off
 
@@ -51,7 +51,7 @@ mkdir -p corpus/mcp_client && cp seeds/mcp_client/* corpus/mcp_client/
 cargo +nightly fuzz run mcp_client -- -max_total_time=60 -dict=dicts/mcp_client.dict
 ```
 
-A crash input lands in `fuzz/artifacts/`; turn it into a regression test with the fix, under
+A crash input lands in `fuzz/artifacts/`. Turn it into a regression test with the fix, under
 `crates/mohar-core/tests/` or, for `mcp_client`, in the tests of `crates/mohar-cli/src/mcp.rs`.
 
 Site (Node 24):

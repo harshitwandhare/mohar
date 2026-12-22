@@ -5,7 +5,7 @@
 `--dir` is the log directory, `.mohar` by default. It applies to every command.
 
 `--segment-mib` is the size at which `append` and the daemon close `receipts.jsonl` into a segment, 64 by
-default; `0` never rotates. Closing a segment signs a checkpoint for the log as it stands, moves the file
+default. `0` never rotates. Closing a segment signs a checkpoint for the log as it stands, moves the file
 to `segments/<seq of its first receipt>.jsonl` (20 digits) and starts an empty `receipts.jsonl`. Old
 segments can be archived or deleted oldest first: `verify` then starts from the checkpoint that closed
 the last one removed, and fails if that checkpoint is gone or a segment is missing between two that
@@ -48,8 +48,8 @@ the command returns.
 | `--level` | The agent's trust level on this capability (default `0`) |
 | `--by` | What decided it: `gate`, `score`, `human`, `predicted` or `budget` (default `human`) |
 
-Opening the log verifies the whole chain and its checkpoints first; a log that doesn't verify is
-refused rather than extended. Only one process may write to a log at a time.
+Opening the log verifies the whole chain and its checkpoints first. A log that doesn't verify is
+refused, and nothing is appended to it. Only one process may write to a log at a time.
 
 ## `mohar checkpoint [--publish <file | git:<clone>>]`
 
@@ -65,14 +65,14 @@ it):
 - `git:<clone>`: a clone of a git repository. Mohar pulls (fast-forward only), appends the checkpoint to
   `checkpoints.jsonl` at the top of the clone, commits and pushes, using git's own configuration for
   the commit author and credentials. If any step fails the command exits 2 and says the checkpoint was
-  not published; it is still signed and kept in the log directory.
+  not published. The checkpoint is still signed and kept in the log directory.
 
 What a git target protects against: an operator who can write to the machine with the log but not to
 the remote's history. That holds when the remote is a branch they can't force-push or delete, in a
 repository someone else administers. What it doesn't protect against: anyone who can rewrite that
 branch, an operator who stops publishing (the remote then shows the last checkpoint that reached it,
-which is still enough to catch receipts removed before it), or a stolen signing key. Other URLs are
-refused rather than written as local paths.
+which is still enough to catch receipts removed before it), or a stolen signing key. Any other URL is
+refused. It is never taken for a local path.
 
 ## `mohar log [--last N]`
 
@@ -92,7 +92,7 @@ be read, or a clone that can't be pulled, is an error (exit 2), never an empty l
 
 `--trust-checkpoints` checks signatures only on receipts after the furthest checkpoint, once every
 checkpoint's own signature has verified. Receipts before it are still parsed, hashed and linked, so a
-change to any of them still fails; this is about five times faster on a log that is mostly covered by
+change to any of them still fails. This is about five times faster on a log that is mostly covered by
 checkpoints. It can't catch a receipt the key holder wrote with a bad signature before a checkpoint, so
 leave it off when auditing someone else's log. The design notes (receipt format) give the argument.
 
@@ -112,20 +112,20 @@ waiting for an outcome, a line naming them: `waiting for an outcome: 2 decisions
 
 Crash safety: every receipt is synced to disk before the daemon answers, so a daemon killed between a
 decision and its outcome loses nothing. On the next start it verifies the log, rebuilds the decisions
-still waiting from it and lists them as above; each can be given its outcome by `receipt_seq`.
+still waiting from it and lists them as above. Each can be given its outcome by `receipt_seq`.
 
 Overload: at most `--max-inflight` requests (default 64) are handled at once. Past that the daemon
 answers 503 with `{"error": "too many requests in flight"}` straight away, writes nothing, and queues
-nothing; a slot frees as soon as its request ends or times out (5 seconds). The hook treats a 503 like
+nothing. A slot frees as soon as its request ends or times out (5 seconds). The hook treats a 503 like
 any refusal and denies.
 
 Telemetry: with `--otlp-endpoint http://127.0.0.1:4318` the daemon sends OpenTelemetry over OTLP/HTTP with
-JSON bodies to a collector on this machine; it refuses an endpoint that isn't a loopback address, so
+JSON bodies to a collector on this machine. It refuses an endpoint that isn't a loopback address, so
 nothing leaves the machine unless that collector forwards it. Every half second it sends a `mohar.decide`
 span for each decision (attributes `mohar.result`, `mohar.by`, `mohar.capability`, `mohar.receipt_seq`)
 and cumulative metrics: `mohar.decisions` by result, `mohar.outcomes` by verifier and result,
 `mohar.decide.duration` (a histogram in milliseconds) and `mohar.inflight`. Spans carry no agent ids,
-targets or arguments. Export runs on its own thread; a collector that is down or slow loses telemetry
+targets or arguments. Export runs on its own thread, so a collector that is down or slow loses telemetry
 and never delays or changes a decision. Without the flag nothing is collected.
 
 Eleven endpoints, JSON in and out:
@@ -154,7 +154,7 @@ that calls `/v1/decide` itself should refuse them too, since the daemon only see
 When the policy has a `people` section, an `escalate` answer from `/v1/decide` also carries `approver`:
 `to` (the people who may answer), `via` (`delegator`, `reporting_tree` or `owners`) and `action_sha256`,
 the SHA-256 of the exact action as canonical JSON. One of them approves with `/v1/approve`, naming that
-hash. Someone the escalation wasn't routed to gets a 403, and a hash of any other action gets a 409; in
+hash. Someone the escalation wasn't routed to gets a 403, and a hash of any other action gets a 409. In
 both cases nothing is written. An approval is a signed receipt (receipt spec section 5.1) that lets that
 agent run that exact action once within the hour: the next `/v1/decide` for it is `allow`, decided by
 `human`, and a different target, different arguments or a different agent still escalate. Gates and
@@ -182,26 +182,26 @@ replayed exactly like the single answers it stands for and needs nothing new in 
 A `human` outcome must name the `reviewer` and the `review_secs` they spent (any other verifier gets a 400
 if it sends them). Both are signed into the receipt, and the reviewer goes through the pseudonyms in
 strict privacy mode. A person's accept counts toward trust only if they spent at least 30 seconds and
-haven't approved more than 95% of their last 50 reviews; a reject always counts. The daemon rebuilds
+haven't approved more than 95% of their last 50 reviews. A reject always counts. The daemon rebuilds
 each reviewer's window and flag from the log on start.
 
 One accept in ten (a draw fixed by the log's seed), and every accept by a reviewer flagged for
-rubber-stamping, is drawn for a second person to re-check; the outcome's answer says `"recheck": true`
+rubber-stamping, is drawn for a second person to re-check. The outcome's answer says `"recheck": true`
 and `/v1/rechecks` lists the open ones. The re-check goes to the same endpoint with `verifier` `recheck`,
 the `receipt_seq` of the accept, `pass` or `fail`, and the second person's `reviewer` and `review_secs`.
 The first reviewer can't re-check their own accept (403), and an accept that isn't open gets a 404. A
-pass clears the first reviewer's flag, so their accepts count again and their budget is whole again; a
+pass clears the first reviewer's flag, so their accepts count again and their budget is whole again. A
 fail keeps it. Either way it changes nothing about the agent. Open re-checks and cleared flags are rebuilt
 from the log on start.
 
 `/v1/person` records what a person did as a signed receipt (receipt spec section 5.1) and applies it:
 `promote` with `lesson` (the `failure` hash from a lesson) shares that lesson with every agent on its
-capability; `withdraw` with `lesson` takes a lesson the person judged wrong away from its agent and the
-team for good; `release` lets an agent's quarantined lessons through again; `extend` with `capability` and
+capability. `withdraw` with `lesson` takes a lesson the person judged wrong away from its agent and the
+team for good. `release` lets an agent's quarantined lessons through again. `extend` with `capability` and
 `until` (seconds since the epoch) moves a remediation plan's deadline later. An act that would change
 nothing, such as releasing an agent with no quarantine or moving a deadline earlier, gets a 409 and writes
 nothing. The daemon replays these receipts on start, so they survive a restart. `by` is recorded as
-given; the daemon only listens on loopback, and anyone who can reach it can name any person.
+given. The daemon only listens on loopback, and anyone who can reach it can name any person.
 
 Lessons: every verified failure (any verifier but `host`, and only `fail`, never `unknown`) becomes a
 lesson for that agent on that capability, signed with the log's key. `/v1/decide` returns the five most
@@ -219,7 +219,7 @@ Without lessons the hook adds no context.
 
 When the classified capability is under a remediation plan, the answer also carries `remediation`:
 `{verifier, passes_left, deadline, overdue}`, or `null` without one. A plan is overdue once its deadline
-has passed; from then on passes stop counting until a person extends it. The daemon prints one
+has passed. From then on, passes stop counting until a person extends it. The daemon prints one
 `remediation overdue: <agent> on <capability>` line per overdue plan when it starts, and the hook adds
 the same notice to the reason a person sees.
 
@@ -240,17 +240,24 @@ command that can't start, or one that runs past its timeout gives `unknown`, whi
 `result` is `allow`, `escalate` or `deny`. `verifier` is `tests`, `diff`, `replay`, `human` or `host`;
 `host` is the host's own report that a tool ran and never counts toward trust. Unknown fields, bad hashes
 and oversized bodies are refused with a 4xx and recorded nowhere. Past `--max-inflight` requests at once
-(default 64) the daemon answers 503 rather than queueing.
+(default 64) the daemon answers 503 and queues nothing.
 
-The daemon decides which capability an action falls under from its policy (below); a request can't name
+The daemon decides which capability an action falls under from its policy (below). A request can't name
 one. The trust engine then answers from the agent's verified record on that capability (design, section
-4): actions with risk `none` run; at Ask first everything else goes to a person; at Supervised low-risk
-reversible actions run; at Trusted actions run inside the capability's gates; an irreversible high-risk
-action always goes to a person; a suspended agent is denied. Every answer is a signed receipt.
+4):
 
-Trust is rebuilt from the log each time the daemon starts, by replaying every verified outcome; it is
+- Actions with risk `none` run.
+- At Ask first, everything else goes to a person.
+- At Supervised, low-risk reversible actions run.
+- At Trusted, actions run inside the capability's gates.
+- An irreversible high-risk action always goes to a person.
+- A suspended agent is denied.
+
+Every answer is a signed receipt.
+
+Trust is rebuilt from the log each time the daemon starts, by replaying every verified outcome. It is
 stored nowhere else. An outcome counts only from a real verifier (`tests`, `diff`, `replay`, `human`)
-with a `pass` or `fail` result; a `host` report or an `unknown` result never does. A failure's severity
+with a `pass` or `fail` result. A `host` report or an `unknown` result never does. A failure's severity
 comes from its capability: low-risk reversible failures are minor, medium-risk ones meaningful, and
 high-risk or irreversible ones serious. Until remediation plans can name what a pass must exercise
 (#87), every verified pass counts toward ending remediation.
@@ -259,7 +266,7 @@ high-risk or irreversible ones serious. Until remediation plans can name what a 
 
 The daemon reads `<dir>/policy.json` when it starts and refuses to start if the file is invalid. Without
 one it uses a built-in policy rooted at its working directory. A policy names capabilities and an ordered
-list of rules; the first rule that matches an action's tool and target wins:
+list of rules. The first rule that matches an action's tool and target wins:
 
 ```json
 {
@@ -276,7 +283,7 @@ list of rules; the first rule that matches an action's tool and target wins:
 }
 ```
 
-- `risk` is `none`, `low`, `medium` or `high`; `ceiling` is the highest level an agent may reach on the
+- `risk` is `none`, `low`, `medium` or `high`. `ceiling` is the highest level an agent may reach on the
   capability, 0 to 2, and a high-risk irreversible capability can't go above 1.
 - A rule gives either `paths` (globs over the target relative to `root`, where `*` and `?` stay within a
   directory and `**` crosses directories) or `commands` (globs over a command, where `*` matches
@@ -291,7 +298,7 @@ list of rules; the first rule that matches an action's tool and target wins:
 - Output redirection is a write. `ls > notes.md` is classified as a `Write` to `notes.md` as well as an
   `ls`, the riskier of the two deciding, and the target goes through the same gates as an edit, so
   `echo x > .mohar/policy.json` is refused as a protected path. `>`, `>>`, `>|`, `&>`, `2>` and `<>`
-  all count; copying a descriptor (`2>&1`) and writing to `/dev/null`, `/dev/stdout` or `/dev/stderr`
+  all count. Copying a descriptor (`2>&1`) and writing to `/dev/null`, `/dev/stdout` or `/dev/stderr`
   don't. A target Mohar can't name before the shell runs (a variable, a glob, a `~`) is refused.
 - `root` defaults to the directory that holds the log directory. `..` in a target is resolved first, so a
   path can't climb out of the root.
@@ -329,7 +336,7 @@ person. A gate that can't decide (a write with no path, a URL it can't parse) re
 ```
 
 - Writes (`Edit`, `MultiEdit`, `Write`, `NotebookEdit`) outside the project root are always refused.
-- `deny_capabilities`: capabilities no agent may use at any level; each must be defined.
+- `deny_capabilities`: capabilities no agent may use at any level. Each must be defined.
 - `allowed_hosts`: when set, a `WebFetch` URL or any URL in a command line must go to a listed host;
   `*.example.com` matches subdomains only. When absent, this gate is off.
 - `protected_paths`: globs (relative to the root) no agent may write to.
@@ -348,14 +355,14 @@ with it, for that agent only. Each name must be defined under `capabilities`.
 ```
 
 `gates.two_person` lists capabilities whose escalations need two different people to approve. Such an
-escalation also goes to the owners, so there are two people to ask; it stays open after the first
+escalation also goes to the owners, so there are two people to ask. It stays open after the first
 approval, the same person approving again gets a 409, a refusal by anyone asked ends it, and the action
 runs only once both have approved. Separately, an agent's sponsor (the person a delegation names as
 having handed it authority) can't `release` it after a serious failure: `/v1/person` answers 403 and a
 different person has to.
 
 A `people` section routes escalations. The person who delegated to the agent decides if they hold the
-capability; otherwise the first person up their reporting tree who does; otherwise any owner. `holds` and
+capability. If they don't, it goes to the first person up their reporting tree who does, and failing that to any owner. `holds` and
 `agent` are globs (`*` matches anything). Owners are required, every name in `reports_to` and `from` must
 be listed under `members`, and a reporting line that loops is refused. Without the section, the host's own
 prompt decides.
@@ -374,7 +381,7 @@ prompt decides.
 The reporting lines can come from the identity provider instead of being typed out. `people.directory`
 names a SCIM 2.0 user export (a ListResponse, as `GET /Users` returns it from Okta, Entra ID or any other
 SCIM server), relative to the project root. Members are matched by `userName`. Each one reports to the
-nearest person up their chain of enterprise `manager` links who is also listed under `members`; people in
+nearest person up their chain of enterprise `manager` links who is also listed under `members`. People in
 between who aren't listed are passed over. A member the export doesn't contain keeps the `reports_to`
 written in the policy. Attribute names are matched without case, as SCIM does.
 
@@ -386,7 +393,7 @@ written in the policy. Attribute names are matched without case, as SCIM does.
 }
 ```
 
-The daemon reads the export once, when it starts; restart it after exporting again. Loading fails if the
+The daemon reads the export once, when it starts, so restart it after exporting again. Loading fails if the
 file can't be read, if a manager id isn't in it, if two users share an id or a `userName`, if a manager
 chain loops, if a listed member is inactive (`"active": false`), or if a member's `reports_to` in the
 policy names someone other than the export does.
@@ -452,9 +459,17 @@ given. One in twenty still goes to the person as a check, and that does count.
 A reviewer the rubber-stamping guard has flagged gets half the budget they set, rounded up, until a
 passed re-check clears the flag.
 
-`/v1/load` reports everyone with a budget: `set`, the budget in the policy; `per_hour`, the one in force;
-`flagged`; `asked` this hour; `held` this hour; `agents`, how many of those holds came from each agent;
-and `flooding`, the agents asking this person far more than usual. An agent is flooding when it has
+`/v1/load` reports everyone with a budget, with these fields:
+
+- `set`: the budget in the policy
+- `per_hour`: the one in force
+- `flagged`: whether they are flagged for rubber-stamping
+- `asked`: questions this hour
+- `held`: holds this hour
+- `agents`: how many of those holds came from each agent
+- `flooding`: the agents asking this person far more than usual
+
+An agent is flooding when it has
 asked at least 5 distinct things this hour and at least three times its average hourly count to the same
 person over the 23 hours before, so it shows up before the budget runs out. All of it is rebuilt from the log on start, and it works in strict privacy mode, where
 `agents` holds pseudonyms. Loading the policy fails if the budget is 0.
@@ -463,7 +478,7 @@ The built-in policy (`mohar_core::policy::BUILTIN`) is a fuller example: reads, 
 config edits, read-only shell commands, pushes to a branch and to the default branch.
 
 After a crash, decisions without an outcome are rebuilt from the log on the next start and can still be
-given one by `receipt_seq`; `call_id`s live only for the life of the process.
+given one by `receipt_seq`. `call_id`s live only for the life of the process.
 
 ## `mohar approve <seq> --by <id> [--yes] [--daemon <url>]` and `mohar refuse ... [--wrong]`
 
@@ -473,8 +488,8 @@ asked and the agent's record on that capability: its level and its verified pass
 asks for confirmation, or answers straight away with `--yes`, and sends the hash of what it printed, so a
 different action can't be answered by mistake. Exits 0 when the answer is recorded, 1 when the person
 says no or the daemon refuses it (wrong person, already answered), and 2 when the daemon can't be reached.
-`mohar refuse --wrong` says the action itself was a mistake, so the refusal counts against the agent;
-leave it off when the problem is timing or who was asked.
+`mohar refuse --wrong` says the action itself was a mistake, so the refusal counts against the agent.
+Leave it off when the problem is timing or who was asked.
 
 ```
 $ mohar approve 41 --by user:lead-1
