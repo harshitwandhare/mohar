@@ -8,11 +8,15 @@ If you are adding to the site, read the rules near the end first. A test enforce
 
 The look follows Apple's Human Interface Guidelines for layered interfaces, adapted to a warm dark ground and one red accent.
 
-1. **Content first, controls float above it.** The page has two layers. Content sits on solid surfaces. Navigation (the header, menus, the dashboard's role switcher and the footer card) floats above it on glass. Glass is never used for content, because text over a moving blur is harder to read.
-2. **One accent.** The seal red marks the primary action in a view and the single most important tile in a section. Everything else is ground, surfaces and text.
-3. **Shapes nest.** Corner radii are concentric, so a tile inside a panel has a smaller radius than the panel by about the padding between them. Buttons, tabs and chips are capsules.
-4. **Readable by everyone.** Body text passes 4.5:1 on every surface, tap targets are 44 pixels each way, and every effect has an off switch that the browser can flip for the reader.
-5. **Show the product.** Terminal output, receipts and real figures stand in for illustrations. The home page uses no stock photographs.
+The page has two layers. Content sits on solid surfaces, and navigation (the header, menus, the dashboard's role switcher and the footer card) floats above it on glass. Glass is never used for content, because text over a moving blur is harder to read.
+
+The seal red marks the primary action in a view and the one tile in a section that matters most. Everything else is ground, surfaces and text.
+
+Corner radii nest: a tile inside a panel has a smaller radius than the panel, by about the padding between them. Buttons, tabs and chips are capsules.
+
+Body text passes 4.5:1 on every surface, tap targets are 44 pixels each way, and every effect has an off switch the browser can flip for the reader.
+
+Where another site would use an illustration, this one shows the product: terminal output, receipts and real figures. The home page has no stock photographs.
 
 ## Layers
 
@@ -25,7 +29,7 @@ From the back of the page to the front:
 | Content | Tiles, panels, code wells and tables, all solid | `--surface-1`, `--surface-2`, `--surface-inset`, `--ground-deep` |
 | Navigation | The header, menus, tab bars and the footer card, all glass | `--glass-thin`, `--glass`, `--glass-thick` |
 
-The ambient light is a picture and not a CSS gradient on purpose. It costs one small request, looks the same in every browser, and gives the glass something warm to pick up as the page scrolls under it.
+The ambient light is a picture on purpose. It costs one small request, looks the same in every browser, and gives the glass something warm to pick up as the page scrolls under it.
 
 ## Colour
 
@@ -105,7 +109,7 @@ Glass is translucent ground with a background blur and a lift in saturation. Thr
 | `--glass-edge-strong` | warm white at 32% | The outline under higher contrast |
 | `--glass-sheen` | an inset 1px highlight | The lit top edge |
 
-Use the `.glass` class to apply all of it at once. It sets the fill, the blur, the outline, the top highlight and the floating shadow. In browsers without `backdrop-filter` it falls back to `--glass-solid`.
+Use the `.glass` class to apply all of it at once. It sets the fill, the blur, the outline and the lit top edge. The header adds the floating shadow itself, because it is the only glass surface that moves over content. In browsers without `backdrop-filter` it falls back to `--glass-solid`.
 
 Glass is reserved for the navigation layer. A glass content card is a mistake, even when it looks good in a screenshot.
 
@@ -126,7 +130,7 @@ The rule is concentric radii: inner radius equals outer radius minus the padding
 
 ### Elevation
 
-Only floating things cast a shadow: the header and the open menu (`--shadow-float`, `--shadow-menu`). The footer card is glass but sits at rest, so it keeps only the lit top edge. Content tiles are flat and separated by space and colour.
+Only floating things cast a shadow: the header and the open menu (`--shadow-float`, `--shadow-menu`). Every other glass surface, the footer card included, sits at rest and keeps only the lit top edge. Content tiles are flat and separated by space and colour.
 
 Two stacking layers keep floating things in order: `--z-bar` for the header and the sticky role switcher, and `--z-menu` for open menus and the skip link.
 
@@ -157,7 +161,7 @@ Two typefaces: Schibsted Grotesk for everything in Latin script (`--font`), and 
 
 Three weights only: `--w-regular` 400, `--w-medium` 500 and `--w-heavy` 800. Headings are heavy with tight negative tracking, and body text is regular.
 
-Two details matter. Headings use `text-wrap: balance` and paragraphs use `text-wrap: pretty`, so no line ends on one orphaned word. Tabular figures go only on numbers that change in place, such as the simulator's counters. On text with commas or colons they widen the punctuation.
+Headings use `text-wrap: balance` and paragraphs use `text-wrap: pretty`, so no line ends on one orphaned word. Tabular figures go only on numbers that change in place, such as the simulator's counters. On text with commas or colons they widen the punctuation.
 
 ## Motion
 

@@ -17,7 +17,7 @@ This file is for AI coding agents working in this repository. Humans should read
 - Don't touch files unrelated to the issue, including formatting-only changes.
 - Never commit secrets, keys or tokens, including test-looking ones.
 - Security-sensitive code (signing, verification, the log, trust decisions) needs a test for the failure
-  path, not only the success path. Failing closed is the rule: when a check can't decide, it denies.
+  path as well as the success path. Failing closed is the rule: when a check can't decide, it denies.
 - Say plainly in the pull request what you didn't test or aren't sure about.
 
 ## Disclosure

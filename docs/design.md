@@ -1,19 +1,19 @@
 # Mohar design
 
 Revised for 0.3, November 2026. This is the design Mohar is being built to. Phases 0 to 4 are
-built; the [roadmap](ROADMAP.md) says which parts exist. Numbers in this document are starting values that the
+built. The [roadmap](ROADMAP.md) says which parts exist. Numbers in this document are starting values that the
 benchmark (Phase 5) is meant to test and change.
 
 ## 1. What Mohar decides
 
 For every action an AI agent is about to take, Mohar answers four questions and writes the answers down:
 
-1. **Who is acting, and on whose authority?** The agent's key, and the chain of humans and agents that
+1. Who is acting, and on whose authority? The agent's key, and the chain of humans and agents that
    delegated to it.
-2. **Has it earned this?** The agent's record on this kind of action, checked by something other than the
+2. Has it earned this? The agent's record on this kind of action, checked by something other than the
    agent.
-3. **If not, who decides?** The person the action should go to, and what that person usually decides.
-4. **What happened?** A signed receipt, linked to every receipt before it.
+3. If not, who decides? The person the action should go to, and what that person usually decides.
+4. What happened? A signed receipt, linked to every receipt before it.
 
 ## 2. Parts
 
@@ -30,15 +30,15 @@ For every action an AI agent is about to take, Mohar answers four questions and 
  └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Adapters** turn a host's hook or plugin event into one common action record. Planned first:
+- Adapters turn a host's hook or plugin event into one common action record. Planned first:
   Claude Code hooks (`PreToolUse`, `PostToolUse`), an MCP proxy, a CAO plugin, an ADK plugin.
-- **Policy gates** are hard rules written by people. They run before any score is looked at.
-- **The trust engine** keeps a record per agent per capability and maps it to a level.
-- **Verifiers** decide whether an outcome was good: a test run, a diff check, a replay, a human accepting
+- Policy gates are hard rules written by people. They run before any score is looked at.
+- The trust engine keeps a record per agent per capability and maps it to a level.
+- Verifiers decide whether an outcome was good: a test run, a diff check, a replay, a human accepting
   the work.
-- **The escalation router** picks who decides when an action is outside earned limits.
-- **The receipt log** is an append-only, hash-chained, signed file on local disk.
-- **The checkpoint signer** periodically signs the head of the log so truncation is detectable.
+- The escalation router picks who decides when an action is outside earned limits.
+- The receipt log is an append-only, hash-chained, signed file on local disk.
+- The checkpoint signer periodically signs the head of the log so truncation is detectable.
 
 The daemon runs as its own operating-system user and holds the signing keys. The agent never sees a
 private key and can't write to the log, the policy file or the trust state. Hosts where an agent can
@@ -104,7 +104,7 @@ agent: 5 successes out of 5 give a lower bound of about 0.57, not 1.0.
 
 Agents are treated the way a good company treats a new hire: a mistake is corrected in proportion to
 what it could have cost, the record keeps it, and there is a clear way back. Only the capability that
-failed is affected; an agent that broke a migration keeps its rights on docs and tests.
+failed is affected. An agent that broke a migration keeps its rights on docs and tests.
 
 Each verified failure is classed by what it could have cost, not by how it felt:
 
@@ -139,24 +139,24 @@ stands.
 
 **Lessons.** Every failure produces a lesson: the action, what the verifier found, the fix that passed,
 and links to the receipts. Lessons are stored per agent and per capability and handed to the agent as
-context the next time it works on the same capability, so the correction reaches the agent's behaviour,
-not only its permissions. A person can promote a lesson to the team, so every agent working on that
+context the next time it works on the same capability, so the correction reaches the agent's behaviour
+as well as its permissions. A person can promote a lesson to the team, so every agent working on that
 capability gets it, or withdraw a lesson they judge wrong, so no agent gets it again. Lessons are data the agent reads, never instructions that change a gate or a level.
 Lessons and any other memory the agent built up before an S3 or S4 event are quarantined until a person
 has looked at them, because a mistake can come from bad memory as easily as from a bad step. The lesson
 from the serious failure itself stays visible: Mohar writes it from the verified failure, so it carries
 none of the agent's own memory, and it is the one most likely to stop the same mistake while a person
 reviews the rest. A later serious failure puts the earlier one's lesson under review with everything else
-the person hasn't released yet; what a release covered stays visible.
+the person hasn't released yet. What a release covered stays visible.
 
 This mirrors how people are onboarded: probation, supervised practice, a remediation plan with a named
-reviewer and a deadline, separation of duties for the riskiest work, and a personnel file that records
-what happened rather than forgetting it.
+reviewer and a deadline, separation of duties for the riskiest work, and a personnel file that remembers
+what happened.
 
 ### The ceiling
 
 Every capability has a ceiling a person sets, the highest level an agent may ever reach on it, and
-"never above Ask first" is a valid ceiling. No amount of evidence moves the ceiling; only the person who
+"never above Ask first" is a valid ceiling. No amount of evidence moves the ceiling. Only the person who
 set it can, and that change is itself a receipt. This follows the "earned authority under a fixed
 ceiling" model (arXiv 2607.23586): evidence can lower authority freely and raise it only up to a bound
 the user issued.
@@ -232,7 +232,7 @@ deny that names who was full and says when to ask again, and that counts against
 busy agent can use up a person's attention for an hour but can't push them past the limit they chose.
 A reviewer flagged for rubber-stamping gets half their budget until a re-check clears them, and the
 load report names any agent asking a person three times as often as it usually does. A person can also
-answer one agent's open low-risk, reversible questions on one capability as a batch; each action still
+answer one agent's open low-risk, reversible questions on one capability as a batch. Each action still
 gets its own signed answer, bound to its own hash, and riskier questions are always asked one at a time.
 
 ### Timeouts
@@ -271,7 +271,7 @@ before hashing and signing.
 - `prev` is the SHA-256 of the previous receipt's canonical bytes, so editing or removing one breaks
   every receipt after it.
 - `sig` is the daemon's Ed25519 signature over the canonical bytes without `sig`.
-- The verification block is filled by a follow-up receipt when the outcome arrives later; the follow-up
+- The verification block is filled by a follow-up receipt when the outcome arrives later. The follow-up
   names the decision receipt by `seq`.
 - Every 1,000 receipts, or every hour, the daemon signs a checkpoint (`seq` and head hash). Checkpoints
   can be published to an external transparency log so a deleted tail of the local log can be detected.
@@ -281,7 +281,7 @@ before hashing and signing.
   So once every checkpoint's signature verifies, a verifier may check signatures only after the furthest
   one and check the receipts before it by hash and link alone: about five times faster. What this gives
   up: a receipt the key holder itself wrote with a bad signature before a checkpoint would pass. The
-  daemon uses this mode when it opens its own log, signed with the key it holds; `mohar verify` checks
+  daemon uses this mode when it opens its own log, signed with the key it holds. `mohar verify` checks
   every signature unless asked with `--trust-checkpoints`, and an auditor should leave it that way.
 
 Receipt format work is aligned with the IETF drafts on attenuating agent tokens and delegation rather
@@ -316,7 +316,7 @@ Receipts are append-only, so they're designed to hold no personal data:
   a separate `identities.jsonl` outside the chain. A path like `patients/<name>/notes.md` then never
   reaches the log in the clear. See the [CLI reference](cli.md).
 - Erasing a person means deleting their directory entry and any per-person key for optional encrypted
-  notes. The chain still verifies; it just no longer points at anyone.
+  notes. The chain still verifies. It just no longer points at anyone.
 - Retention is a setting. Segments older than a signed checkpoint can be archived or dropped and the rest
   of the chain still verifies from that checkpoint.
 
@@ -339,12 +339,12 @@ See [compliance](compliance.md) for how this maps to GDPR, the EU AI Act and US 
 
 The benchmark (Phase 5) runs agents on recurring, verifiable tasks over simulated weeks and reports:
 
-- **false promotion rate**: promotions on capabilities where the agent later fails at a rate above the
-  level's threshold;
-- **time to demotion**: actions between a real drop in quality and the demotion;
-- **prompts avoided at a fixed incident rate**: how many human prompts the rules remove while incidents
-  stay at or below a baseline;
-- **prediction agreement**: how often the per-person model's answer matches the person's sampled answer.
+- the false promotion rate, meaning promotions on capabilities where the agent later fails at a rate
+  above the level's threshold
+- the time to demotion, counted in actions between a real drop in quality and the demotion
+- the prompts avoided at a fixed incident rate, meaning how many human prompts the rules remove while
+  incidents stay at or below a baseline
+- prediction agreement, how often the per-person model's answer matches the person's sampled answer
 
 The method, baselines and current results are in the
 [benchmark write-up](https://github.com/harshitwandhare/mohar/blob/main/docs/benchmark.md).
@@ -352,28 +352,28 @@ The method, baselines and current results are in the
 ## 11. Related work
 
 Mohar sits beside these and doesn't replace them. A check on 22 October 2026 found that several pieces
-of this design exist on their own elsewhere; what we found nowhere was the combination, promotion from
+of this design exist on their own elsewhere. What we found nowhere was the combination, promotion from
 verified outcomes inside agent hooks, the per-person model limited to reversible actions, and a
 benchmark with results.
 
-- **Microsoft Agent Governance Toolkit** (MIT): policy, identity, delegation that narrows, a single trust
-  score, audit. Its own limitations document says its audit records attempts rather than verified
-  outcomes.
-- **AWS Architecture Blog, "graduated autonomy" (August 2026)**: tiers earned from scored outcomes with
-  safety as a floor. A reference architecture, not a product.
-- **IETF drafts on attenuating authorization tokens and agent identity**: delegation that can only
-  narrow from a human root. Individual drafts, not yet adopted by a working group.
-- **"Trust Is Not a Score" (arXiv 2609.39717)**: argues that failed or unknown gates must stop an action
+- Microsoft Agent Governance Toolkit (MIT) has policy, identity, delegation that narrows, a single trust
+  score, audit. Its own limitations document says its audit records attempts. The outcomes
+  aren't verified.
+- The AWS Architecture Blog post on "graduated autonomy" (August 2026) earns tiers from scored outcomes
+  with safety as a floor. It is a reference architecture you would build yourself.
+- IETF drafts on attenuating authorization tokens and agent identity describe delegation that can only
+  narrow from a human root. They are individual drafts that no working group has adopted yet.
+- "Trust Is Not a Score" (arXiv 2609.39717) argues that failed or unknown gates must stop an action
   regardless of score, which is why gates sit outside the score here.
-- **Claude Code auto mode**: a classifier that approves or blocks actions. Anthropic reported that users
+- Claude Code's auto mode uses a classifier that approves or blocks actions. Anthropic reported that users
   accept 93% of manual permission prompts, which is the fatigue this design tries to remove.
-- **sarkar4777/abenix, MMVFIRM/Universal-Earned-Autonomy-Layer, microsoft/agent-learning**: trust per
+- sarkar4777/abenix, MMVFIRM/Universal-Earned-Autonomy-Layer and microsoft/agent-learning keep trust per
   action type with a Wilson lower bound, minimum counts and time at level, which section 4 also uses.
-- **Tracekit (Cygnux Labs)**: Ed25519-signed, hash-chained records in a Merkle tree with witness
+- Tracekit (Cygnux Labs) keeps Ed25519-signed, hash-chained records in a Merkle tree with witness
   cosigning, and approvals bound to the exact arguments' digest.
-- **"Approve What, Exactly?" (arXiv 2610.21063)**: approvals bound to a canonical description of the
+- "Approve What, Exactly?" (arXiv 2610.21063) binds approvals to a canonical description of the
   action's effect, with a formally checked gateway.
-- **"Progressive Autonomy as Preference Learning" (arXiv 2605.19151)**: models a person's approve and deny
+- "Progressive Autonomy as Preference Learning" (arXiv 2605.19151) models a person's approve and deny
   answers to decide when to escalate, in simulation.
-- **"The Digital Apprentice" (arXiv 2606.04321)**: per-skill autonomy with automatic rollback, and the
+- "The Digital Apprentice" (arXiv 2606.04321) gives per-skill autonomy with automatic rollback, and the
   warning about reviewer complacency that the rubber-stamping rule above answers.

@@ -5,10 +5,10 @@ is about to happen, asks the local Mohar daemon for a decision, and records the 
 
 How strong that is depends on the host. This page labels each one honestly:
 
-- **Enforced**: the host lets Mohar block the action and the agent can't switch it off from inside.
-- **Blocking, bypassable**: Mohar can block, but an agent running as the same OS user could edit the
+- Enforced means the host lets Mohar block the action and the agent can't switch it off from inside.
+- Blocking but bypassable means Mohar can block, but an agent running as the same OS user could edit the
   configuration. Pair it with a sandbox or a separate OS user.
-- **Advisory**: the host's hooks fail open on errors or timeouts, so Mohar records and warns but can't
+- Advisory means the host's hooks fail open on errors or timeouts, so Mohar records and warns but can't
   guarantee a block.
 
 Status: the Claude Code adapter, the local daemon and the trust engine are built: the daemon answers from
@@ -48,7 +48,7 @@ A managed one is not.
 | **Cursor, Devin Desktop (formerly Windsurf), Kiro, Cline, OpenHands** | Each has a documented pre-tool hook that can deny or ask. Most fail open on a crash or timeout unless told not to. | Blocking when configured to fail closed. | Generated configs for `mohar-hook`, each with fail-closed set. |
 | **Goose, Aider** | No documented pre-tool hook. | None at the tool call. | The MCP gateway for tools they reach through MCP, and the CI check below for everything else. |
 
-All host facts above were read from each product's current documentation in October 2026; hook
+All host facts above were read from each product's current documentation in October 2026. Hook
 semantics change between versions, so every receipt records the host's name and version.
 
 ### Fail closed

@@ -41,10 +41,10 @@ answers. As in the daemon, it learns only from answers the person actually gave:
 sure about, and the one prediction in twenty that still goes to the person as a check.
 
 Because the simulation knows what the person would have said, agreement is measured on every predicted
-yes, not only on the checks a daemon can see. `results.json` reports both, the share of escalations the
+yes, including the ones no daemon check samples. `results.json` reports both, the share of escalations the
 model answered, and how many predicted yes answers per thousand the person would have refused.
 
-In the committed results the model answered about 20% of escalations; every check agreed, but over all
+In the committed results the model answered about 20% of escalations. Every check agreed, but over all
 predictions agreement was 97.5% (26 wrong yes answers per thousand). So the checks alone overstate
 agreement at this sample size, and the 0.98 threshold let through somewhat more than 2% wrong answers on
 a person whose yes rate on one path sits right at the edge.
@@ -60,8 +60,8 @@ trust rules that moves a number has to commit the new numbers with it.
 
 ## Limits
 
-The agents are simulated, with fixed pass rates and independent outcomes; real agents have streaks, and
+The agents are simulated, with fixed pass rates and independent outcomes. Real agents have streaks, and
 their failures cluster on certain tasks. The person's catch rate is one number for every action.
-The simulated person's answers are independent draws with fixed rates per target; real people change their
+The simulated person's answers are independent draws with fixed rates per target. Real people change their
 minds and answer differently when tired. Totals are summed over eight seeds, and each rate also has its mean over seeds
 with a 95% Student t interval (`per_seed_95`). The write-up is docs/benchmark.md.

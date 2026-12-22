@@ -538,6 +538,31 @@ test('no page uses an em-dash or stock marketing words', async ({ page }) => {
   }
 });
 
+// The markdown the docs site and GitHub show. Code blocks and tables are left out, since a semicolon or
+// a bold cell there is syntax, not style.
+const PROSE = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'SECURITY.md', 'SUPPORT.md', 'GOVERNANCE.md',
+  'spec/receipts-v1.md', 'crates/mohar-bench/README.md',
+  ...readdirSync('docs').filter(f => f.endsWith('.md')).map(f => 'docs/' + f)];
+const DOC_STOCK = [...STOCK, 'comprehensive', 'empower', 'elevate', 'tapestry', 'transformative', 'utilize'];
+function proseLines(file) {
+  let fence = false;
+  return readFileSync(file, 'utf8').split('\n').map((line, i) => [i + 1, line]).filter(([, line]) => {
+    if (line.trimStart().startsWith('```')) { fence = !fence; return false; }
+    return !fence && !line.trimStart().startsWith('|');
+  });
+}
+test('the docs are written in plain sentences', () => {
+  for (const file of PROSE) {
+    for (const [n, line] of proseLines(file)) {
+      const at = `${file}:${n}`;
+      expect(line, `${at} has an em-dash`).not.toContain('\u2014');
+      expect(line, `${at} joins sentences with a semicolon`).not.toMatch(/[a-z)`]; [a-z`]/);
+      expect(line, `${at} is a bold-label bullet`).not.toMatch(/^\s*([-*]|\d+\.) \*\*[^*]+\*\*[:.]?\s/);
+      for (const word of DOC_STOCK) expect(line.toLowerCase(), `${at} says "${word}"`).not.toContain(word);
+    }
+  }
+});
+
 test('the demo video is self-hosted, waits for a click and has a poster and caption', async ({ page, request }) => {
   await page.goto('/');
   const video = page.locator('#run video');

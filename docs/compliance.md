@@ -6,9 +6,9 @@ regulated setting should have counsel confirm how these rules apply to them.
 
 Two different questions run through this page:
 
-- **Rules on the project.** What applies to Mohar itself, as open-source software published by an
+- What applies to Mohar itself, as open-source software published by an
   individual with no revenue.
-- **Rules on the people who use it.** What Mohar's users have to prove, and how Mohar's receipts help
+- What Mohar's users have to prove, and how Mohar's receipts help
   them prove it.
 
 ## Summary
@@ -32,11 +32,11 @@ AI that is a safety component of regulated products (Annex I) from **2 August 20
 
 What Mohar's receipts are built to support:
 
-- **Article 12, record-keeping.** High-risk systems must "technically allow for the automatic recording
+- Article 12, on record-keeping, says high-risk systems must "technically allow for the automatic recording
   of events (logs) over the lifetime of the system", with logs that help identify risk, support
   post-market monitoring and monitor operation. Every Mohar decision is logged automatically, chained,
   and signed, so a deployer can show the log is complete and unaltered.
-- **Article 14, human oversight.** People must be able to understand, override and stop the system.
+- Article 14, on human oversight, says people must be able to understand, override and stop the system.
   Escalation sends out-of-bounds actions to a named person, the approval is bound to the exact action,
   and the person's identity is in the receipt.
 
@@ -45,23 +45,23 @@ asks for.
 
 ## GDPR and US state privacy laws
 
-An append-only log and a right to erasure (GDPR Article 17) pull in opposite directions. Mohar resolves
-this in the design rather than later:
+An append-only log and a right to erasure (GDPR Article 17) pull in opposite directions. Mohar settles
+this in the design, up front:
 
-1. **No personal data in the chained fields.** Receipts identify people and agents by pseudonymous
+1. The chained fields hold no personal data. Receipts identify people and agents by pseudonymous
    identifiers (`human:7f3a...`), never by name or email. The mapping from identifier to person lives in a
    separate, mutable directory file. A log made with `mohar init --strict-privacy` goes further: agent
    ids and targets, since a file path can name a patient, enter the chain only as keyed hashes, and the
    clear values sit in `identities.jsonl` outside it.
-2. **Arguments are hashed, never stored.** `args_sha256` proves which action was approved without keeping
+2. Arguments are hashed and never stored. `args_sha256` proves which action was approved without keeping
    its contents.
-3. **Erasure by destroying the mapping.** Deleting a person's directory entry, and any per-person key
+3. Erasure works by destroying the mapping. Deleting a person's directory entry, and any per-person key
    used to encrypt optional notes, leaves the chain verifiable but no longer linked to that person. This
-   approach (often called crypto-shredding) is the common answer for immutable logs; whether it fully
+   approach (often called crypto-shredding) is the common answer for immutable logs. Whether it fully
    satisfies Article 17 hasn't been settled by regulators, so deployers should confirm with their DPO.
-4. **Retention is a setting.** Old segments can be archived or dropped after a signed checkpoint, so the
+4. Retention is a setting. Old segments can be archived or dropped after a signed checkpoint, so the
    remaining chain still verifies from that checkpoint.
-5. **Local by default.** The log lives on the deployer's machine. Nothing is sent to the project.
+5. The log lives on the deployer's machine. Nothing is sent to the project.
 
 The project website sets no cookies, runs no analytics and collects nothing.
 
@@ -100,8 +100,8 @@ change that adds a non-standard cryptographic algorithm must revisit this.
 ## Control matrix
 
 The specific requirements Mohar helps a deployer meet, the feature that meets each one, how it is proven,
-and whether it exists today. A deployer still needs their own policies, risk assessment and auditor;
-software alone certifies nothing.
+and whether it exists today. A deployer still needs their own policies, risk assessment and auditor.
+Software alone certifies nothing.
 
 | Framework and control | What it requires | Mohar feature | Evidence | Status |
 |---|---|---|---|---|
@@ -126,7 +126,7 @@ software alone certifies nothing.
 The development practices auditors look for under ISO/IEC 27001 A.8.25 to A.8.29 (secure development)
 and SOC 2 CC8:
 
-- every change starts from an issue and lands through a reviewed pull request; `main` is protected with
+- every change starts from an issue and lands through a reviewed pull request. `main` is protected with
   14 required checks, linear history and no force pushes;
 - static analysis (CodeQL, clippy with warnings denied), secret scanning (gitleaks), dependency
   advisories and licences (cargo-deny), workflow security (zizmor), OpenSSF Scorecard;

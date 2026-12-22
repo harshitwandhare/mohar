@@ -33,12 +33,12 @@ mean:
 
 Integrations come before any of that, because a trust layer is only useful where agents already run:
 
-1. **Upstream first.** Land the seams Mohar needs (for example pre-action veto events in CAO) as ordinary
-   contributions to those projects, useful even without Mohar.
-2. **Plugins in each project's own catalogue.** Claude Code plugins, ADK plugins, Microsoft Agent
+1. Land the seams Mohar needs upstream (for example pre-action veto events in CAO), as ordinary
+   contributions that are useful to those projects even without Mohar.
+2. Ship plugins through each project's own catalogue: Claude Code plugins, ADK plugins, Microsoft Agent
    Governance Toolkit plugins.
-3. **Standards work.** Test vectors and reference code for the IETF delegation drafts and A2A, rather
-   than a competing format.
+3. Write test vectors and reference code for the IETF delegation drafts and A2A, so Mohar follows the
+   shared formats and adds no format of its own.
 
 ## What would trigger a company
 

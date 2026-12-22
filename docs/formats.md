@@ -9,22 +9,22 @@ This page is the short version.
 One JSON object per line in `receipts.jsonl`. The full field list and the reasoning behind it are in
 [the design, section 7](design.md#7-receipts).
 
-- **Signature**: Ed25519 over the [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) canonical JSON of
+- The signature is Ed25519 over the [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) canonical JSON of
   the receipt with `sig` left out.
-- **Chain**: `prev` is `sha256:` followed by the SHA-256 of the previous receipt's canonical JSON,
+- The chain: `prev` is `sha256:` followed by the SHA-256 of the previous receipt's canonical JSON,
   signature included. The first receipt's `prev` is `sha256:` followed by 64 zeros.
-- **Sequence**: `seq` is the receipt's position, starting at 0.
-- **Version**: `v` is `1`. A verifier refuses versions it doesn't know.
-- **Outcome**: a follow-up receipt that records the outcome of an earlier decision carries a
+- `seq` is the receipt's position, starting at 0.
+- `v` is `1`. A verifier refuses versions it doesn't know.
+- A follow-up receipt that records the outcome of an earlier decision carries a
   `verification` object, `{"evidence_sha256", "kind", "of", "result"}`, where `of` is the `seq` of the
   decision, `kind` is the verifier (`tests`, `diff`, `replay`, `human`, or `host` for the host's own report
   that a tool ran) and `result` is `pass`, `fail` or `unknown`. It repeats the decision's agent, action
   and decision. Receipts without an outcome have no `verification` key at all, so their bytes, and every
-  existing test vector, are unchanged; `verification` sorts last in the canonical form.
-- **Review sample**: a decision the agent's record allowed may carry `"review": true` inside `decision`,
+  existing test vector, are unchanged. `verification` sorts last in the canonical form.
+- A decision the agent's record allowed may carry `"review": true` inside `decision`,
   meaning the action was drawn for a person to check after it ran (20% at Supervised, 5% at Trusted).
   After a gate stops an agent on a capability (a near miss), its next 20 actions allowed on that
-  capability are drawn at 50%; the stop and the actions are all in the log, so the rate can be worked out
+  capability are drawn at 50%. The stop and the actions are all in the log, so the rate can be worked out
   again from it. The draw is SHA-256 over a seed derived from the signing key and the receipt's `seq`, so
   whoever holds the key can recompute it. The key is left out when false, so older receipts read the same, and it is
   signed like every other field.
@@ -67,4 +67,4 @@ checks it in Python with no code shared with the Rust implementation. To test an
 
 [`spec/vectors/conformance-v1.json`](https://github.com/harshitwandhare/mohar/blob/main/spec/vectors/conformance-v1.json)
 holds small logs that reach Level 2, stop at Level 1 or reach no level, each with the level a verifier
-must report; `check.py` and the Rust tests both check every case.
+must report. `check.py` and the Rust tests both check every case.
