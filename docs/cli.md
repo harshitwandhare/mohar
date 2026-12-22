@@ -128,7 +128,7 @@ and cumulative metrics: `mohar.decisions` by result, `mohar.outcomes` by verifie
 targets or arguments. Export runs on its own thread, so a collector that is down or slow loses telemetry
 and never delays or changes a decision. Without the flag nothing is collected.
 
-Eleven endpoints, JSON in and out:
+Thirteen endpoints, JSON in and out:
 
 ```
 POST /v1/decide   {agent, tool, target, args_sha256, call_id?}  ->  {result, level, receipt_seq, lessons}
@@ -143,6 +143,8 @@ POST /v1/batch  {by}  ->  {by, batches: [{agent, capability, items: [{receipt_se
 POST /v1/predictions  {}  ->  {people: {<id>: {predicted_today, checks, agreed}}}
 POST /v1/load  {}  ->  {people: {<id>: {set, per_hour, flagged, asked, held, agents, flooding}}}
 POST /v1/rechecks  {}  ->  {open: [{receipt_seq, reviewer}]}
+POST /v1/trust  {}  ->  {at, log: {receipts, head}, trust: [{agent, capability, level, suspended, passed, failed, evidence, lower_bound, since, days_at_level, latest, remediation, next}]}
+POST /v1/receipts  {after?, limit?}  ->  {log: {receipts, head}, oldest, gap, receipts: [{hash, receipt}]}
 ```
 
 `args_sha256` is the SHA-256 of the call's arguments as RFC 8785 canonical JSON. That form writes every
@@ -193,6 +195,33 @@ The first reviewer can't re-check their own accept (403), and an accept that isn
 pass clears the first reviewer's flag, so their accepts count again and their budget is whole again. A
 fail keeps it. Either way it changes nothing about the agent. Open re-checks and cleared flags are rebuilt
 from the log on start.
+
+Two endpoints only read, for pages such as `mohar dashboard`. Like the rest they take a POST with a JSON
+body. A browser asks the daemon before a page on another site may send one, the daemon refuses that
+check, and the request is never sent.
+
+`/v1/trust` reports every agent and capability on record at the moment `at`. `level` is the level a
+decision would be made at now. `passed` and `failed` count verified outcomes, `evidence` is the same
+outcomes weighted by age (half weight after 30 days) and `lower_bound` is the Wilson bound over them.
+`since` is when the current level began and `days_at_level` how long ago that was. Both are null for a
+record that has never moved. `latest` is the last verified outcome (`at`, `passed`, `verifier`).
+`remediation` is the open plan (`verifier`, `passes_left`, `must_exercise`, `deadline`, `overdue`). `next`
+says what the next level needs: its `level`, the weighted `outcomes` and `lower_bound` it asks for,
+`not_before` (seven days at the level, fourteen after a serious failure) and `waiting_on`. That list
+names what is still missing, in this order: `remediation`, `days_at_level`, `quiet_after_serious`,
+`outcomes`, `lower_bound`. `next` is null at the capability's ceiling, for a high-risk irreversible
+capability at Supervised, and for a suspended agent. Reading changes nothing: a promotion happens at a
+decision, and replay of the log puts it at that decision's time, so a restarted daemon reports the same
+figures.
+
+`/v1/receipts` returns receipts from the live log in order, each with its `hash`, so a page can check
+that every `prev` matches the hash before it and follow the log from the last `seq` it saw. With `after`
+it returns the receipts after that `seq`, and without it the latest ones. `limit` is 1 to 500 and
+defaults to 100. The daemon keeps the newest 1,000 receipts in memory. `oldest` is the first of those,
+and `gap` is true when receipts after `after` are older than that and have to be read from the log
+itself. Both endpoints give `log`, the number of receipts and the hash of the last one, so a page can
+say which receipt its figures stop at. In strict privacy mode they show ids as the log holds them,
+which means pseudonyms.
 
 `/v1/person` records what a person did as a signed receipt (receipt spec section 5.1) and applies it:
 `promote` with `lesson` (the `failure` hash from a lesson) shares that lesson with every agent on its

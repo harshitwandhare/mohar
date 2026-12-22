@@ -824,6 +824,20 @@ fn in_strict_privacy_mode_trust_still_counts_and_nothing_is_in_the_clear() {
         let (s, a) = ask(agent, target);
         assert_eq!(s, 400, "{a}");
     }
+    // The read endpoints answer with ids as the log holds them.
+    let (s, trust) = post(d.port, "/v1/trust", "{}");
+    assert_eq!(s, 200, "{trust}");
+    assert_eq!(trust["trust"][0]["agent"], pseudonym.as_str(), "{trust}");
+    assert_eq!(trust["trust"][0]["passed"], 41, "{trust}");
+    let (s, recent) = post(d.port, "/v1/receipts", r#"{"limit": 500}"#);
+    assert_eq!(s, 200);
+    assert_eq!(recent["receipts"].as_array().map(Vec::len), Some(82));
+    for body in [trust.to_string(), recent.to_string()] {
+        assert!(
+            !body.contains("docs-writer") && !body.contains("docs/a.md"),
+            "{body}"
+        );
+    }
     d.stop();
 
     let log = std::fs::read_to_string(dir.join("receipts.jsonl")).expect("log");
@@ -4191,4 +4205,179 @@ fn on_replay_a_wrong_refusal_counts_only_if_it_closed_something_and_never_rides_
         "escalate"
     );
     d.stop();
+}
+
+/// Every agent and capability in a `/v1/trust` answer, keyed, with the moment of reading taken out.
+fn trust_rows(answer: &Value) -> Vec<Value> {
+    answer["trust"].as_array().expect("trust rows").clone()
+}
+
+/// Two `/v1/trust` rows read a little apart describe the same standing: everything equal, figures
+/// that fade with age within a hair.
+fn same_standing(a: &Value, b: &Value) {
+    for key in ["evidence", "lower_bound"] {
+        let (x, y) = (a[key].as_f64().expect(key), b[key].as_f64().expect(key));
+        assert!((x - y).abs() < 1e-3, "{key}: {a} vs {b}");
+    }
+    let strip = |v: &Value| {
+        let mut v = v.clone();
+        v["evidence"] = Value::Null;
+        v["lower_bound"] = Value::Null;
+        v
+    };
+    assert_eq!(strip(a), strip(b));
+}
+
+#[test]
+fn trust_read_from_the_daemon_matches_a_replay_of_the_log() {
+    let dir = fresh_log("trust-read");
+    let worker = "agent:claude-code/docs-writer";
+    earn_docs_trust(&dir, worker);
+    let d = Daemon::start(&dir, &[]);
+    let ask = |agent: &str| {
+        let b = json!({"agent": agent, "tool": "Edit", "target": "docs/a.md", "args_sha256": SHA});
+        post(d.port, "/v1/decide", &b.to_string()).1
+    };
+    let earned = ask(worker);
+    assert_eq!(earned["result"], "allow", "{earned}");
+    let (s, _) = post(
+        d.port,
+        "/v1/outcome",
+        &json!({"receipt_seq": earned["receipt_seq"], "verifier": "tests", "result": "pass", "evidence_sha256": SHA}).to_string(),
+    );
+    assert_eq!(s, 200);
+    ask("agent:claude-code/new");
+    let (s, live) = post(d.port, "/v1/trust", "{}");
+    assert_eq!(s, 200, "{live}");
+    d.stop();
+
+    // Figures checked on their own, from what was written: 40 passes 20 days ago and one now.
+    let rows = trust_rows(&live);
+    assert_eq!(rows.len(), 2, "{live}");
+    let w = &rows[0];
+    assert_eq!(
+        (w["agent"].as_str(), w["capability"].as_str()),
+        (Some(worker), Some("fs.edit.docs"))
+    );
+    assert_eq!(
+        (
+            w["level"].as_u64(),
+            w["passed"].as_u64(),
+            w["failed"].as_u64()
+        ),
+        (Some(1), Some(41), Some(0))
+    );
+    // Supervised was earned during the writes 20 days ago, so the clock started then, not at the
+    // first decision after the daemon came up.
+    assert_eq!(w["days_at_level"], 20, "{w}");
+    let faded = 40.0 * 0.5_f64.powf(20.0 / 30.0) + 1.0;
+    assert!(
+        (w["evidence"].as_f64().expect("evidence") - faded).abs() < 1e-3,
+        "{w}"
+    );
+    assert_eq!(w["latest"]["passed"], true);
+    assert_eq!(w["latest"]["verifier"], "tests");
+    assert_eq!(w["next"]["level"], 2);
+    assert_eq!(w["next"]["waiting_on"], json!(["outcomes", "lower_bound"]));
+    let stranger = &rows[1];
+    assert_eq!(
+        (stranger["level"].as_u64(), stranger["passed"].as_u64()),
+        (Some(0), Some(0))
+    );
+    assert_eq!(
+        (&stranger["since"], &stranger["latest"]),
+        (&Value::Null, &Value::Null)
+    );
+    let log = std::fs::read_to_string(dir.join("receipts.jsonl")).expect("log");
+    assert_eq!(live["log"]["receipts"], log.lines().count());
+
+    // A fresh daemon has only the log to go on. It must report the same standing.
+    let d = Daemon::start(&dir, &[]);
+    let (_, replayed) = post(d.port, "/v1/trust", "{}");
+    assert_eq!(replayed["log"], live["log"], "same log, same head");
+    let again = trust_rows(&replayed);
+    assert_eq!(again.len(), rows.len());
+    for (a, b) in rows.iter().zip(&again) {
+        same_standing(a, b);
+    }
+}
+
+#[test]
+fn recent_receipts_follow_the_chain_and_bad_reads_are_refused() {
+    let dir = fresh_log("receipts-read");
+    // 14 times 80 receipts: more than the daemon keeps in memory.
+    for i in 0..14 {
+        earn_trust(
+            &dir,
+            &format!("agent:test/{i}"),
+            "fs.edit.docs",
+            "docs/a.md",
+        );
+    }
+    let d = Daemon::start(&dir, &[]);
+    let (s, latest) = post(d.port, "/v1/receipts", "{}");
+    assert_eq!(s, 200, "{latest}");
+    let rows = latest["receipts"].as_array().expect("receipts");
+    assert_eq!(rows.len(), 100, "the default page");
+    assert_eq!(rows[99]["receipt"]["seq"], 1_119);
+    assert_eq!(latest["log"]["head"], rows[99]["hash"]);
+    assert_eq!(latest["log"]["receipts"], 1_120);
+    assert_eq!(latest["oldest"], 120, "the newest 1,000 are kept");
+    assert_eq!(latest["gap"], false);
+    for pair in rows.windows(2) {
+        assert_eq!(pair[1]["receipt"]["prev"], pair[0]["hash"], "chained");
+        assert_eq!(
+            pair[1]["receipt"]["seq"].as_u64(),
+            pair[0]["receipt"]["seq"].as_u64().map(|n| n + 1)
+        );
+    }
+    let (_, page) = post(d.port, "/v1/receipts", r#"{"after": 500, "limit": 3}"#);
+    let seqs: Vec<u64> = page["receipts"]
+        .as_array()
+        .expect("receipts")
+        .iter()
+        .filter_map(|r| r["receipt"]["seq"].as_u64())
+        .collect();
+    assert_eq!(seqs, [501, 502, 503]);
+    assert_eq!(page["gap"], false);
+    let (_, old) = post(d.port, "/v1/receipts", r#"{"after": 5, "limit": 1}"#);
+    assert_eq!(old["gap"], true, "receipts 6 to 119 aren't kept: {old}");
+    assert_eq!(old["receipts"][0]["receipt"]["seq"], 120);
+    let (_, edge) = post(d.port, "/v1/receipts", r#"{"after": 119, "limit": 1}"#);
+    assert_eq!(edge["gap"], false, "nothing missed");
+    let (_, done) = post(d.port, "/v1/receipts", r#"{"after": 1119}"#);
+    assert_eq!(done["receipts"], json!([]));
+
+    // A write after start shows up as the newest receipt.
+    let b = json!({"agent": "agent:test/new", "tool": "Read", "target": "docs/a.md", "args_sha256": SHA});
+    let (_, decided) = post(d.port, "/v1/decide", &b.to_string());
+    let (_, tail) = post(d.port, "/v1/receipts", r#"{"after": 1119}"#);
+    assert_eq!(
+        tail["receipts"][0]["receipt"]["seq"],
+        decided["receipt_seq"]
+    );
+    assert_eq!(tail["receipts"][0]["receipt"]["prev"], rows[99]["hash"]);
+    assert_eq!(tail["oldest"], 121, "one in, one out");
+
+    for wrong in [
+        "[]",
+        "null",
+        r#"{"after": -1}"#,
+        r#"{"limit": 0}"#,
+        r#"{"limit": 501}"#,
+        r#"{"since": 3}"#,
+    ] {
+        assert_eq!(post(d.port, "/v1/receipts", wrong).0, 400, "{wrong}");
+    }
+    for wrong in ["[]", r#"{"agent": "x"}"#, "not json"] {
+        assert_eq!(post(d.port, "/v1/trust", wrong).0, 400, "{wrong}");
+    }
+    let (s, _) = raw(
+        d.port,
+        "GET /v1/trust HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n",
+    );
+    assert_eq!(
+        s, 405,
+        "reads are POSTs with a JSON body, like every other endpoint"
+    );
 }

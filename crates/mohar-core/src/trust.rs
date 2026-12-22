@@ -118,6 +118,49 @@ pub struct HumanReview {
     pub seconds: u64,
 }
 
+/// What the next level needs, as [`Ledger::standing`] reports it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Next {
+    /// The level one step up.
+    pub level: u8,
+    /// Weighted verified outcomes the step needs.
+    pub outcomes: f64,
+    /// Wilson lower bound the step needs.
+    pub lower_bound: f64,
+    /// The earliest time (seconds since the Unix epoch) the step can come: seven days at the current
+    /// level, and fourteen after the last serious failure.
+    pub not_before: u64,
+    /// What is still missing, in a fixed order: `remediation`, `days_at_level`,
+    /// `quiet_after_serious`, `outcomes`, `lower_bound`. Empty means the next decision promotes.
+    pub waiting_on: Vec<&'static str>,
+}
+
+/// Where an agent stands on one capability.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Standing {
+    /// The level a decision would be made at now.
+    pub level: u8,
+    /// When the current level was entered; 0 if the record has never moved.
+    pub since: u64,
+    /// Whether the agent is suspended everywhere.
+    pub suspended: bool,
+    /// Verified passes on record.
+    pub passed: usize,
+    /// Verified failures on record.
+    pub failed: usize,
+    /// Verified outcomes weighted by age.
+    pub evidence: f64,
+    /// The Wilson lower bound over the weighted outcomes.
+    pub lower_bound: f64,
+    /// The latest verified outcome: when, whether it passed, and its verifier.
+    pub latest: Option<(u64, bool, String)>,
+    /// The open remediation plan, if any.
+    pub remediation: Option<Plan>,
+    /// What the next level needs; `None` when no rule promotes further (the ceiling, the stop for
+    /// high-risk irreversible capabilities, or a suspension).
+    pub next: Option<Next>,
+}
+
 /// Why an action was decided the way it was.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verdict {
@@ -211,12 +254,69 @@ impl Ledger {
             .records
             .entry(Self::key(agent, capability))
             .or_default();
-        // Promotion one step at a time; each step resets the clock, so the next one waits again.
-        while r.level < spec.ceiling.min(TRUSTED) && eligible(r, spec, now) {
-            r.level += 1;
-            r.since = now;
-        }
+        promote(r, spec, now);
         r.level.min(spec.ceiling)
+    }
+
+    /// Every agent and capability with a record, in order.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.records.keys().map(|(a, c)| (a.as_str(), c.as_str()))
+    }
+
+    /// Where an agent stands on a capability at `now`, for showing a person: the level it would be
+    /// decided at, the evidence behind it and what the next level still needs. Promotion is worked
+    /// out on a copy, so asking changes nothing. Only a decision moves the clock, which is what
+    /// replay of the log rebuilds.
+    pub fn standing(&self, agent: &str, capability: &str, spec: &Capability, now: u64) -> Standing {
+        let mut r = self
+            .records
+            .get(&Self::key(agent, capability))
+            .cloned()
+            .unwrap_or_default();
+        let suspended = self.suspended.contains(agent);
+        if !suspended {
+            promote(&mut r, spec, now);
+        }
+        let (s, f) = weighted(&r, now);
+        let passed = r.outcomes.iter().filter(|(_, p)| *p).count();
+        let latest = r
+            .outcomes
+            .last()
+            .map(|&(at, ok)| (at, ok, r.verifier.clone().unwrap_or_default()));
+        let level = if suspended {
+            ASK_FIRST
+        } else {
+            r.level.min(spec.ceiling)
+        };
+        let next = (!suspended && r.level < spec.ceiling.min(TRUSTED))
+            .then(|| missing(&r, spec, now, true))
+            .flatten()
+            .map(|waiting_on| {
+                let to = r.level + 1;
+                let (outcomes, lower_bound) = PROMOTE_TO[usize::from(to)];
+                let quiet = r
+                    .last_serious
+                    .map_or(0, |t| t.saturating_add(GATE_QUIET_DAYS * DAY));
+                Next {
+                    level: to,
+                    outcomes,
+                    lower_bound,
+                    not_before: r.since.saturating_add(MIN_DAYS_AT_LEVEL * DAY).max(quiet),
+                    waiting_on,
+                }
+            });
+        Standing {
+            level,
+            since: r.since,
+            suspended,
+            passed,
+            failed: r.outcomes.len() - passed,
+            evidence: s + f,
+            lower_bound: wilson_lower(s, f),
+            latest,
+            remediation: r.remediation.clone(),
+            next,
+        }
     }
 
     /// Decide an action on a capability: what runs, what goes to a person, what is refused.
@@ -465,25 +565,22 @@ impl Ledger {
     }
 }
 
+/// Promote one step at a time while the record has earned it; each step resets the clock, so the
+/// next one waits again.
+fn promote(r: &mut Record, spec: &Capability, now: u64) {
+    while r.level < spec.ceiling.min(TRUSTED) && eligible(r, spec, now) {
+        r.level += 1;
+        r.since = now;
+    }
+}
+
 /// Whether the record has earned one step up from its current level.
 fn eligible(r: &Record, spec: &Capability, now: u64) -> bool {
-    let next = usize::from(r.level) + 1;
-    // `level` never asks past Trusted, so this only keeps the function total.
-    let Some(&(n_min, bound)) = PROMOTE_TO.get(next) else {
-        return false;
-    };
-    if r.remediation.is_some() || now.saturating_sub(r.since) < MIN_DAYS_AT_LEVEL * DAY {
-        return false;
-    }
-    if r.last_serious
-        .is_some_and(|t| now.saturating_sub(t) < GATE_QUIET_DAYS * DAY)
-    {
-        return false;
-    }
-    // High-risk irreversible capabilities never reach Trusted.
-    if next == usize::from(TRUSTED) && spec.risk == Risk::High && !spec.reversible {
-        return false;
-    }
+    missing(r, spec, now, false).is_some_and(|m| m.is_empty())
+}
+
+/// Weighted verified passes and failures at `now`.
+fn weighted(r: &Record, now: u64) -> (f64, f64) {
     let (mut s, mut f) = (0.0, 0.0);
     for &(at, passed) in &r.outcomes {
         let w = weight(now.saturating_sub(at));
@@ -493,8 +590,46 @@ fn eligible(r: &Record, spec: &Capability, now: u64) -> bool {
             f += w;
         }
     }
+    (s, f)
+}
+
+/// What the record still lacks for one step up, in a fixed order: `remediation`, `days_at_level`,
+/// `quiet_after_serious`, `outcomes`, `lower_bound`. Empty means the step is earned; `None` means
+/// there is no step this rule can give. With `all` false it stops at the first thing missing, which
+/// is all a decision needs.
+fn missing(r: &Record, spec: &Capability, now: u64, all: bool) -> Option<Vec<&'static str>> {
+    let next = usize::from(r.level) + 1;
+    // `level` never asks past Trusted, so this only keeps the function total.
+    let &(n_min, bound) = PROMOTE_TO.get(next)?;
+    // High-risk irreversible capabilities never reach Trusted.
+    if next == usize::from(TRUSTED) && spec.risk == Risk::High && !spec.reversible {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut lacks = |what: &'static str, lacking: bool| {
+        if lacking && (all || out.is_empty()) {
+            out.push(what);
+        }
+        !all && !out.is_empty()
+    };
+    if lacks("remediation", r.remediation.is_some())
+        || lacks(
+            "days_at_level",
+            now.saturating_sub(r.since) < MIN_DAYS_AT_LEVEL * DAY,
+        )
+        || lacks(
+            "quiet_after_serious",
+            r.last_serious
+                .is_some_and(|t| now.saturating_sub(t) < GATE_QUIET_DAYS * DAY),
+        )
+    {
+        return Some(out);
+    }
     // The minimum count is over weighted evidence, so old outcomes count for less there too.
-    s + f >= n_min && wilson_lower(s, f) >= bound
+    let (s, f) = weighted(r, now);
+    lacks("outcomes", s + f < n_min);
+    lacks("lower_bound", wilson_lower(s, f) < bound);
+    Some(out)
 }
 
 /// How many in a thousand actions an agent runs on its own record go to a person for review: 200 at
