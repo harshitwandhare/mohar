@@ -5,7 +5,7 @@
 //! as long as the daemon runs. Answers come from the trust ledger, which is rebuilt from the log on
 //! start: trust exists only as signed receipts.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -17,8 +17,8 @@ use mohar_core::lessons::{Book, Lesson};
 use mohar_core::policy::{Policy, Risk};
 use mohar_core::predict::Prediction;
 use mohar_core::privacy::is_pseudonym;
-use mohar_core::store::{FileLog, for_each_log_receipt};
-use mohar_core::trust::{HumanReview, Ledger, Outcome, Severity, sampled_at};
+use mohar_core::store::{FileLog, OpenError, for_each_log_receipt};
+use mohar_core::trust::{HumanReview, Ledger, Outcome, Severity, Standing, sampled_at};
 use mohar_core::{
     Action, Decision, Entry, Person, Receipt, VERSION, Verification, action_sha256, receipt_hash,
 };
@@ -43,6 +43,11 @@ const MAX_TARGET: usize = 4096;
 const MAX_LESSONS: usize = 5;
 /// How long a person's approval waits to be used, in seconds. It is used once, by the exact action.
 const APPROVAL_SECS: u64 = 3_600;
+/// Receipts the daemon keeps in memory for `/v1/receipts`, newest last.
+const RECENT: usize = 1_000;
+/// Most receipts one `/v1/receipts` answer carries, and how many it carries when the body doesn't say.
+const MAX_RECEIPTS: usize = 500;
+const DEFAULT_RECEIPTS: usize = 100;
 
 pub struct Config {
     pub addr: SocketAddr,
@@ -124,6 +129,25 @@ struct Inner {
     rechecks: Rechecks,
     /// How far up the chain each unanswered question has gone, rebuilt from the log.
     walks: Walks,
+    /// The latest receipts in the log, oldest first, at most `RECENT`, for pages that follow it.
+    recent: VecDeque<Receipt>,
+}
+
+impl Inner {
+    /// Append to the log and keep the receipt among the recent ones. Every write goes through here.
+    fn append(&mut self, entry: Entry) -> Result<Receipt, OpenError> {
+        let r = self.log.append(entry)?;
+        remember(&mut self.recent, r.clone());
+        Ok(r)
+    }
+}
+
+/// Keep `r` as the newest recent receipt, dropping the oldest past `RECENT`.
+fn remember(recent: &mut VecDeque<Receipt>, r: Receipt) {
+    if recent.len() == RECENT {
+        recent.pop_front();
+    }
+    recent.push_back(r);
 }
 
 /// Serve until the process is stopped. Prints `listening on ADDR` once bound, so callers that ask
@@ -143,7 +167,7 @@ pub fn serve(dir: &Path, cfg: Config) -> Result<(), String> {
         .transpose()?;
     let mut log = FileLog::open(dir).map_err(|e| e.to_string())?;
     log.set_segment_bytes(cfg.segment_bytes);
-    let (pending, ledger, lessons, approvals, predictions, load, rechecks, walks) =
+    let (pending, ledger, lessons, approvals, predictions, load, rechecks, walks, recent) =
         replay(dir, &policy, &log)?;
     let listener = TcpListener::bind(cfg.addr).map_err(|e| format!("{}: {e}", cfg.addr))?;
     let local = listener.local_addr().map_err(|e| e.to_string())?;
@@ -187,6 +211,7 @@ pub fn serve(dir: &Path, cfg: Config) -> Result<(), String> {
             load,
             walks,
             rechecks,
+            recent,
             tasks: HashMap::new(),
             ran: HashSet::new(),
             baselines: HashMap::new(),
@@ -279,6 +304,7 @@ type Replayed = (
     Load,
     Rechecks,
     Walks,
+    VecDeque<Receipt>,
 );
 
 /// Read the log once: decisions still waiting for an outcome, the trust ledger and lesson book rebuilt
@@ -293,93 +319,104 @@ fn replay(dir: &Path, policy: &Policy, log: &FileLog) -> Result<Replayed, String
     let mut load = Load::default();
     let mut walks = Walks::default();
     let mut rechecks = Rechecks::default();
+    let mut recent = VecDeque::with_capacity(RECENT);
     let seed = log.review_seed();
     // Signing a lesson has no failing input today; if one appears, the daemon doesn't start on a
     // book it couldn't rebuild.
     let mut failed = None;
-    for_each_log_receipt(dir, |r: Receipt| match &r.verification {
-        // A re-check closes the one it answers and passing clears the flag; it never counts as an
-        // outcome for the agent. The live path does the same.
-        Some(v) if v.kind == "recheck" => {
-            if let Some(checked) = rechecks.close(v.of) {
-                apply_recheck(&mut ledger, &checked, &v.result);
-            }
-        }
-        Some(v) => {
-            if v.kind != "host" {
-                pending.remove(&v.of);
-            }
-            if let Some(o) = verified(
-                &v.kind,
-                &v.result,
-                &r.action.capability,
-                policy,
-                parse_rfc3339(&r.ts),
-            ) && count(&mut ledger, &r, &o)
-                && let Err(e) = learn(&mut lessons, log, &r, &o)
-            {
-                failed.get_or_insert(e);
-            }
-            let flagged = is_flagged(&ledger, &r);
-            rechecks.on_outcome(&r, flagged, &seed);
-        }
-        None if r
-            .person
-            .as_ref()
-            .is_some_and(|p| p.act == "approve" || p.act == "refuse") =>
-        {
-            if let Some(closed) =
-                apply_answer(log, policy, &mut approvals, &mut pending, &mut ledger, &r)
-            {
-                if !closed.is_empty() {
-                    walks.close(&load::question(&r.agent.id, &r.action));
+    for_each_log_receipt(dir, |r: Receipt| {
+        remember(&mut recent, r.clone());
+        match &r.verification {
+            // A re-check closes the one it answers and passing clears the flag; it never counts as an
+            // outcome for the agent. The live path does the same.
+            Some(v) if v.kind == "recheck" => {
+                if let Some(checked) = rechecks.close(v.of) {
+                    apply_recheck(&mut ledger, &checked, &v.result);
                 }
-                learn_answer(log, policy, &mut predictions, &r, &closed);
             }
-        }
-        None if r.person.is_some() => {
-            apply_person(&mut ledger, &mut lessons, &r);
-        }
-        None => {
-            load.record(&r);
-            track_walk(log, policy, &mut walks, &mut pending, &r);
-            // A gate stop is a near miss (S0) unless it only stopped a suspended agent; an action
-            // run on the record uses up one raised review draw. The live path does the same.
-            let (by, result) = (r.decision.by.as_str(), r.decision.result.as_str());
-            if by == "gate" && result == "deny" && !ledger.is_suspended(&r.agent.id) {
-                ledger.near_miss(&r.agent.id, &r.action.capability);
-            } else if by == "score" && result == "allow" {
-                ledger.count_allowed(&r.agent.id, &r.action.capability);
-            } else if by == "human" && result == "allow" {
-                use_approval(&mut approvals, &r.agent.id, &r.action, parse_rfc3339(&r.ts));
-            } else if let [person] = r.decision.to.as_slice() {
-                // In strict privacy mode `person` is a pseudonym, who has no limits set.
+            Some(v) => {
+                if v.kind != "host" {
+                    pending.remove(&v.of);
+                }
+                if let Some(o) = verified(
+                    &v.kind,
+                    &v.result,
+                    &r.action.capability,
+                    policy,
+                    parse_rfc3339(&r.ts),
+                ) && count(&mut ledger, &r, &o)
+                    && let Err(e) = learn(&mut lessons, log, &r, &o)
+                {
+                    failed.get_or_insert(e);
+                }
+                let flagged = is_flagged(&ledger, &r);
+                rechecks.on_outcome(&r, flagged, &seed);
+            }
+            None if r
+                .person
+                .as_ref()
+                .is_some_and(|p| p.act == "approve" || p.act == "refuse") =>
+            {
+                if let Some(closed) =
+                    apply_answer(log, policy, &mut approvals, &mut pending, &mut ledger, &r)
+                {
+                    if !closed.is_empty() {
+                        walks.close(&load::question(&r.agent.id, &r.action));
+                    }
+                    learn_answer(log, policy, &mut predictions, &r, &closed);
+                }
+            }
+            None if r.person.is_some() => {
+                apply_person(&mut ledger, &mut lessons, &r);
+            }
+            None => {
+                // A decision is where the live path asks the ledger for a level, which is when a
+                // promotion earned by then happens and its clock starts. Asking again at the receipt's
+                // time puts every promotion where it happened live, so days at a level survive a restart.
                 let at = parse_rfc3339(&r.ts);
-                if by == "predicted" && result == "allow" {
-                    predictions.predicted(person, at);
-                } else if result == "escalate" {
-                    // Only the checks need finding: the yes answers are in the log already.
-                    let ask = Ask {
-                        person,
-                        capability: &r.action.capability,
-                        target: &r.action.target,
-                        at,
-                        seq: r.seq,
-                    };
-                    if let Prediction::Check { .. } = predictions.predict(policy, &ask, &seed, true)
-                    {
-                        predictions.check_opened(r.seq, person);
+                let capability = &r.action.capability;
+                ledger.level(&r.agent.id, capability, &policy.spec(capability), at);
+                load.record(&r);
+                track_walk(log, policy, &mut walks, &mut pending, &r);
+                // A gate stop is a near miss (S0) unless it only stopped a suspended agent; an action
+                // run on the record uses up one raised review draw. The live path does the same.
+                let (by, result) = (r.decision.by.as_str(), r.decision.result.as_str());
+                if by == "gate" && result == "deny" && !ledger.is_suspended(&r.agent.id) {
+                    ledger.near_miss(&r.agent.id, &r.action.capability);
+                } else if by == "score" && result == "allow" {
+                    ledger.count_allowed(&r.agent.id, &r.action.capability);
+                } else if by == "human" && result == "allow" {
+                    use_approval(&mut approvals, &r.agent.id, &r.action, parse_rfc3339(&r.ts));
+                } else if let [person] = r.decision.to.as_slice() {
+                    // In strict privacy mode `person` is a pseudonym, who has no limits set.
+                    let at = parse_rfc3339(&r.ts);
+                    if by == "predicted" && result == "allow" {
+                        predictions.predicted(person, at);
+                    } else if result == "escalate" {
+                        // Only the checks need finding: the yes answers are in the log already.
+                        let ask = Ask {
+                            person,
+                            capability: &r.action.capability,
+                            target: &r.action.target,
+                            at,
+                            seq: r.seq,
+                        };
+                        if let Prediction::Check { .. } =
+                            predictions.predict(policy, &ask, &seed, true)
+                        {
+                            predictions.check_opened(r.seq, person);
+                        }
                     }
                 }
+                pending.insert(
+                    r.seq,
+                    Pending {
+                        agent_id: r.agent.id,
+                        action: r.action,
+                        decision: r.decision,
+                    },
+                );
             }
-            pending.insert(
-                r.seq,
-                Pending {
-                    agent_id: r.agent.id,
-                    action: r.action,
-                    decision: r.decision,
-                },
-            );
         }
     })
     .map_err(|e| e.to_string())?;
@@ -394,6 +431,7 @@ fn replay(dir: &Path, policy: &Policy, log: &FileLog) -> Result<Replayed, String
             load,
             rechecks,
             walks,
+            recent,
         )),
     }
 }
@@ -520,6 +558,8 @@ fn handle(stream: &mut TcpStream, state: &State) {
         "/v1/predictions" => predictions(state, &body),
         "/v1/load" => load_report(state, &body),
         "/v1/rechecks" => rechecks(state, &body),
+        "/v1/trust" => trust(state, &body),
+        "/v1/receipts" => receipts(state, &body),
         _ => (404, json!({"error": "no such endpoint"})),
     };
     respond(stream, status, &answer);
@@ -814,7 +854,7 @@ fn person(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
         verification: None,
         person: Some(what),
     };
-    let r = match inner.log.append(entry) {
+    let r = match inner.append(entry) {
         Ok(r) => r,
         Err(e) => return (500, json!({ "error": e.to_string() })),
     };
@@ -1094,7 +1134,6 @@ fn write_answer(
         person: Some(what),
     };
     let r = inner
-        .log
         .append(entry)
         .map_err(|e| (500, json!({ "error": e.to_string() })))?;
     if let Some(closed) = apply_answer(
@@ -1438,9 +1477,10 @@ fn decide(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
         Ok(g) => g,
         Err(e) => return e,
     };
-    let now = now_secs();
-    // The receipt's own time, which is what replay judges an approval's expiry by.
+    // The receipt's own time, which is what replay judges an approval's expiry by and asks the ledger
+    // at, so a promotion made here is made at the same moment on replay.
     let ts = crate::now_rfc3339();
+    let now = parse_rfc3339(&ts);
     // Trust is keyed by the id as the log holds it, which is what replay rebuilds the ledger from.
     let agent = inner.log.pseudonym(&req.agent);
     // Hard gates come first; no record outweighs them.
@@ -1621,7 +1661,7 @@ fn decide(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
         person: None,
         verification: None,
     };
-    let receipt = match inner.log.append(entry) {
+    let receipt = match inner.append(entry) {
         Ok(r) => r,
         // The disk refused the write: nothing is acknowledged that isn't on disk.
         Err(e) => return (500, json!({ "error": e.to_string() })),
@@ -1832,6 +1872,140 @@ fn rechecks(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
     (200, json!({ "open": open }))
 }
 
+/// Which log an answer was read from and how far it went: the number of receipts and the hash of
+/// the last one, so a page can say which receipt its figures stop at.
+fn log_position(inner: &Inner) -> serde_json::Value {
+    let head = inner.recent.back().and_then(|r| receipt_hash(r).ok());
+    json!({ "receipts": inner.log.len(), "head": head })
+}
+
+/// Rounded for showing, so two reads a second apart don't differ in the fifth decimal.
+fn shown(x: f64) -> f64 {
+    (x * 10_000.0).round() / 10_000.0
+}
+
+/// One agent and capability as `/v1/trust` reports it.
+fn standing_json(agent: &str, capability: &str, s: &Standing, now: u64) -> serde_json::Value {
+    let moved = s.since > 0;
+    json!({
+        "agent": agent,
+        "capability": capability,
+        "level": s.level,
+        "suspended": s.suspended,
+        "passed": s.passed,
+        "failed": s.failed,
+        "evidence": shown(s.evidence),
+        "lower_bound": shown(s.lower_bound),
+        "since": moved.then_some(s.since),
+        "days_at_level": moved.then(|| now.saturating_sub(s.since) / 86_400),
+        "latest": s.latest.as_ref().map(|(at, passed, verifier)| {
+            json!({ "at": at, "passed": passed, "verifier": verifier })
+        }),
+        "remediation": s.remediation.as_ref().map(|p| json!({
+            "verifier": p.verifier,
+            "passes_left": p.passes_left,
+            "must_exercise": p.must_exercise,
+            "deadline": p.deadline,
+            "overdue": now > p.deadline,
+        })),
+        "next": s.next.as_ref().map(|n| json!({
+            "level": n.level,
+            "outcomes": n.outcomes,
+            "lower_bound": n.lower_bound,
+            "not_before": n.not_before,
+            "waiting_on": n.waiting_on,
+        })),
+    })
+}
+
+/// Trust for every agent and capability on record, at one moment: the level a decision would be made
+/// at, the evidence behind it and what the next level still needs. Ids are as the log holds them, so
+/// a strict-privacy log answers with pseudonyms. Reading changes nothing. The body is `{}`.
+fn trust(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
+    if !is_empty_object(body) {
+        return bad("body must be {}");
+    }
+    let inner = match lock(state) {
+        Ok(g) => g,
+        Err(e) => return e,
+    };
+    let now = now_secs();
+    let trust: Vec<serde_json::Value> = inner
+        .ledger
+        .entries()
+        .map(|(agent, capability)| {
+            let spec = state.policy.spec(capability);
+            let s = inner.ledger.standing(agent, capability, &spec, now);
+            standing_json(agent, capability, &s, now)
+        })
+        .collect();
+    (
+        200,
+        json!({ "at": now, "log": log_position(&inner), "trust": trust }),
+    )
+}
+
+/// The body of `/v1/receipts`: receipts after `after` (by `seq`), or the latest ones without it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReceiptsRequest {
+    after: Option<u64>,
+    limit: Option<usize>,
+}
+
+/// Recent receipts from the live log in order, each with its hash, so a page can follow the chain.
+/// Only the latest `RECENT` are kept in memory; `gap` says receipts after `after` were older than
+/// that and have to be read from the log itself.
+fn receipts(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
+    let req: ReceiptsRequest = match serde_json::from_slice(body) {
+        Ok(r) => r,
+        Err(_) => return bad("body must be {} or name only after and limit"),
+    };
+    let limit = req.limit.unwrap_or(DEFAULT_RECEIPTS);
+    if !(1..=MAX_RECEIPTS).contains(&limit) {
+        return bad("limit must be between 1 and 500");
+    }
+    let inner = match lock(state) {
+        Ok(g) => g,
+        Err(e) => return e,
+    };
+    let oldest = inner.recent.front().map(|r| r.seq);
+    let picked: Vec<&Receipt> = match req.after {
+        Some(after) => inner
+            .recent
+            .iter()
+            .filter(|r| r.seq > after)
+            .take(limit)
+            .collect(),
+        None => inner
+            .recent
+            .iter()
+            .skip(inner.recent.len().saturating_sub(limit))
+            .collect(),
+    };
+    let gap = matches!((req.after, oldest), (Some(after), Some(first)) if after.saturating_add(1) < first);
+    let mut out = Vec::with_capacity(picked.len());
+    for r in picked {
+        let Ok(hash) = receipt_hash(r) else {
+            // A receipt read back from our own signed log always hashes; refuse to answer if not.
+            return (
+                500,
+                json!({"error": "a recent receipt could not be hashed"}),
+            );
+        };
+        out.push(json!({ "hash": hash, "receipt": r }));
+    }
+    (
+        200,
+        json!({
+            "log": log_position(&inner),
+            "oldest": oldest,
+            "gap": gap,
+            "receipts": out,
+        }),
+    )
+}
+
 fn outcome(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
     let req: OutcomeRequest = match serde_json::from_slice(body) {
         Ok(r) => r,
@@ -1958,7 +2132,7 @@ fn append_outcome(
             reviewer: review.map(|h| h.reviewer),
         }),
     };
-    let r = inner.log.append(entry).map_err(|e| e.to_string())?;
+    let r = inner.append(entry).map_err(|e| e.to_string())?;
     // Timed by the receipt, as replay times it, so a restart rebuilds the same state.
     let counted = verified(kind, result, &capability, policy, parse_rfc3339(&r.ts));
     if kind == "host" {
@@ -2040,7 +2214,7 @@ fn record_recheck(
             reviewer: Some(review.reviewer.clone()),
         }),
     };
-    let r = match inner.log.append(entry) {
+    let r = match inner.append(entry) {
         Ok(r) => r,
         Err(e) => return (500, json!({ "error": e.to_string() })),
     };
@@ -2359,6 +2533,7 @@ mod tests {
                 load: Load::default(),
                 rechecks: Rechecks::default(),
                 walks: Walks::default(),
+                recent: VecDeque::new(),
             }),
             policy: Policy::builtin(&dir),
             log_dir: dir,
