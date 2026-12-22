@@ -112,8 +112,34 @@ test('no page is wider than a 320px phone, and each has the same header', async 
     const menu = page.locator('.menu');
     await expect(menu, `${path} has no menu`).toBeVisible();
     await menu.locator('summary').click();
-    for (const name of ['Docs', 'Design', 'Roadmap', 'Integrations', 'Compliance', 'GitHub']) {
+    for (const name of ['Dashboard', 'Docs', 'Design', 'Roadmap', 'Integrations', 'Compliance', 'GitHub']) {
       await expect(page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name, exact: true })).toBeVisible();
+    }
+  }
+});
+
+test('every header leads to the team dashboard first, on one line wherever the links show', async ({ page }) => {
+  for (const width of [1440, 901]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of pages) {
+      await page.goto(path);
+      const nav = await page.evaluate(() => {
+        const bar = document.querySelector('.bar').getBoundingClientRect();
+        const links = [...document.querySelectorAll('.bar > nav a')];
+        const r = links.map(a => a.getBoundingClientRect());
+        return {
+          first: links[0]?.textContent, href: links[0]?.getAttribute('href'),
+          current: links[0]?.getAttribute('aria-current'),
+          rows: new Set(r.map(b => Math.round(b.top))).size,
+          inside: r.every(b => b.left >= bar.left && b.right <= bar.right),
+          clear: r[0].left > document.querySelector('.wordmark').getBoundingClientRect().right,
+        };
+      });
+      expect(nav.first, path).toBe('Dashboard');
+      expect(nav.href, path).toBe('dashboard.html');
+      expect(nav.current, path).toBe(path.includes('dashboard') ? 'page' : null);
+      expect(nav.rows, `${path} at ${width}px wraps its links`).toBe(1);
+      expect(nav.inside && nav.clear, `${path} at ${width}px pushes links out of the bar`).toBe(true);
     }
   }
 });

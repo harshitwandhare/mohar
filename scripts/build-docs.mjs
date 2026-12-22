@@ -17,6 +17,7 @@ const docs = [
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const navLinks = cur => [
+  ['dashboard.html', 'Dashboard'],
   ['https://harshitwandhare.github.io/mohar/', 'Docs'],
   ['design.html', 'Design'],
   ['roadmap.html', 'Roadmap'],
