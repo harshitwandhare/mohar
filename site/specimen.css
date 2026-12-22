@@ -1,0 +1,54 @@
+/* Swatches for the specimen page. Each chip shows its token; no colour is written here. */
+.t-ground { background: var(--ground); }
+.t-ground-deep { background: var(--ground-deep); }
+.t-surface-1 { background: var(--surface-1); }
+.t-surface-2 { background: var(--surface-2); }
+.t-surface-3 { background: var(--surface-3); }
+.t-surface-inset { background: var(--surface-inset); }
+.t-label { background: var(--label); }
+.t-label-lede { background: var(--label-lede); }
+.t-label-2 { background: var(--label-2); }
+.t-separator { background: var(--separator); }
+.t-separator-strong { background: var(--separator-strong); }
+.t-seal { background: var(--seal); }
+.t-seal-hover { background: var(--seal-hover); }
+.t-seal-press { background: var(--seal-press); }
+.t-seal-deep { background: var(--seal-deep); }
+.t-seal-text { background: var(--seal-text); }
+.t-gold { background: var(--gold); }
+.t-brass { background: var(--brass); }
+.t-level-0 { background: var(--level-0); }
+.t-level-1 { background: var(--level-1); }
+.t-level-2 { background: var(--level-2); }
+.t-ok { background: var(--ok); }
+.t-ok-fill { background: var(--ok-fill); }
+.t-series-ran { background: var(--series-ran); }
+.t-series-asked { background: var(--series-asked); }
+.t-series-refused { background: var(--series-refused); }
+.r-xs { border-radius: var(--r-xs); }
+.r-sm { border-radius: var(--r-sm); }
+.r-md { border-radius: var(--r-md); }
+.r-lg { border-radius: var(--r-lg); }
+.r-xl { border-radius: var(--r-xl); }
+.r-pill { border-radius: var(--r-pill); }
+.sp-1 { width: var(--sp-1); }
+.sp-2 { width: var(--sp-2); }
+.sp-3 { width: var(--sp-3); }
+.sp-4 { width: var(--sp-4); }
+.sp-5 { width: var(--sp-5); }
+.sp-6 { width: var(--sp-6); }
+.sp-7 { width: var(--sp-7); }
+.sp-8 { width: var(--sp-8); }
+.ty-display { font-size: var(--s-display); font-weight: var(--w-heavy); letter-spacing: -0.045em; }
+.ty-heading { font-size: var(--s-heading); font-weight: var(--w-heavy); letter-spacing: -0.03em; }
+.ty-title { font-size: var(--s-title); font-weight: var(--w-heavy); }
+.ty-lead { font-size: var(--s-lead); color: var(--label-lede); }
+.ty-body { font-size: var(--s-body); }
+.ty-small { font-size: var(--s-small); color: var(--label-2); }
+.specimen h2 { margin-top: var(--sp-8); }
+.specimen > section:first-child h1 { font-size: var(--s-heading); }
+.spec-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-tile); margin-top: var(--sp-5); }
+.spec-board > div { border-radius: var(--r-lg); padding: var(--sp-5); min-height: 160px; display: flex; flex-direction: column; gap: var(--sp-2); }
+.spec-board p { margin: 0; }
+@media (max-width: 760px) { .spec-board { grid-template-columns: 1fr; } }
+.spec-roles { position: static; margin: 0; }

@@ -67,6 +67,7 @@ nav:
       - Changelog: changelog.md
       - Releasing: RELEASING.md
       - How it sustains itself: business-model.md
+      - Design system: design-system.md
       - Contributing: contributing.md
 
 markdown_extensions:

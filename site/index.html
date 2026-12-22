@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Marathi&family=Schibsted+Grotesk:wght@400;500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" href="assets/brand/favicon-32.png" type="image/png" sizes="32x32">
@@ -28,7 +29,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="bar">
+<header class="bar glass">
   <a class="wordmark" href="#top" translate="no"><img src="assets/brand/mohar-mark-96.png" alt="" width="28" height="28">Mohar</a>
   <nav aria-label="Primary"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav>
   <details class="menu"><summary>Menu</summary><nav aria-label="Menu"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav></details>
@@ -209,9 +210,7 @@ $ echo $?
   </section>
 
   <section class="cta reveal" aria-labelledby="cta-h">
-    <div class="cta-row">
-      <div class="cta-flank ink"></div>
-      <div class="cta-main">
+    <div class="cta-main">
         <h2 id="cta-h">Seal your first receipt</h2>
         <p>The receipt log, the trust engine, the <code>mohar</code> daemon with its Claude Code hook, escalation to the right person and the MCP proxy ship in 0.4, for Linux, macOS and Windows. Nothing is production-ready yet.</p>
         <pre data-ui><code>curl --proto '=https' --tlsv1.2 -LsSf https://github.com/harshitwandhare/mohar/releases/latest/download/mohar-cli-installer.sh | sh</code></pre>
@@ -219,21 +218,26 @@ $ echo $?
         <pre data-ui class="commands"><code><span>/plugin marketplace add harshitwandhare/mohar</span>
 <span>/plugin install mohar@mohar</span></code></pre>
         <p class="actions"><a class="button light" href="https://harshitwandhare.github.io/mohar/latest/getting-started/">Read the install guide <span class="arrow" aria-hidden="true">→</span></a><a class="button quiet on-seal" href="https://github.com/harshitwandhare/mohar/issues/new?template=try.yml">Try it with your team</a></p>
-      </div>
-      <div class="cta-flank field"></div>
     </div>
   </section>
 </main>
 
 <footer class="close">
-  <p class="blocks" aria-label="Mohar" role="img"><span>M</span><span>O</span><span>H</span><span>A</span><span>R</span></p>
-  <div class="foot-cols">
-    <nav aria-label="Product"><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="dashboard.html">Team dashboard</a><a href="https://harshitwandhare.github.io/mohar/latest/getting-started/">Install</a><a href="https://harshitwandhare.github.io/mohar/latest/cli/">CLI reference</a><a href="https://github.com/harshitwandhare/mohar/releases">Releases</a></nav>
-    <nav aria-label="Project"><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="engineering-bar.html">Engineering bar</a><a href="compliance.html">Compliance</a></nav>
-    <nav aria-label="Community"><a href="https://github.com/harshitwandhare/mohar">GitHub</a><a href="https://github.com/harshitwandhare/mohar/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/harshitwandhare/mohar/blob/main/SECURITY.md">Security</a><a href="business-model.html">How it sustains itself</a></nav>
-    <nav aria-label="About"><a href="name.html">About the name</a><a href="integrations.html">Integrations</a><a href="llms.txt">llms.txt</a></nav>
+  <div class="colophon glass">
+    <div class="colophon-head">
+      <img src="assets/brand/mohar-mark-96.png" alt="" width="56" height="56">
+      <p class="colophon-name"><span translate="no">Mohar</span><span class="deva" lang="mr" translate="no">मोहर</span></p>
+      <p class="colophon-line">Trust that agents earn, one capability at a time, and a signed receipt for every decision.</p>
+    </div>
+    <dl class="colophon-rows">
+      <div><dt><code>"product"</code></dt><dd><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="dashboard.html">Team dashboard</a><a href="https://harshitwandhare.github.io/mohar/latest/getting-started/">Install</a><a href="https://harshitwandhare.github.io/mohar/latest/cli/">CLI reference</a><a href="https://github.com/harshitwandhare/mohar/releases">Releases</a></dd></div>
+      <div><dt><code>"project"</code></dt><dd><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="engineering-bar.html">Engineering bar</a><a href="compliance.html">Compliance</a><a href="design-system.html">Design system</a></dd></div>
+      <div><dt><code>"community"</code></dt><dd><a href="https://github.com/harshitwandhare/mohar">GitHub</a><a href="https://github.com/harshitwandhare/mohar/blob/main/CONTRIBUTING.md">Contributing</a><a href="https://github.com/harshitwandhare/mohar/blob/main/SECURITY.md">Security</a><a href="business-model.html">How it sustains itself</a></dd></div>
+      <div><dt><code>"about"</code></dt><dd><a href="name.html">About the name</a><a href="integrations.html">Integrations</a><a href="llms.txt">llms.txt</a></dd></div>
+      <div><dt><code>"license"</code></dt><dd><span>Apache-2.0</span></dd></div>
+    </dl>
   </div>
-  <p class="credits">Apache-2.0. Hero paper: a 1843 Jnanesvari manuscript by Ms Sarah Welch, CC BY-SA 4.0. Wood and studio light: Poly Haven, CC0.</p>
+  <p class="credits">Hero paper: a 1843 Jnanesvari manuscript by Ms Sarah Welch, CC BY-SA 4.0. Wood and studio light: Poly Haven, CC0.</p>
 </footer>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
 <script type="module" src="seal3d.js"></script>

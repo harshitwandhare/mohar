@@ -1,0 +1,133 @@
+/* Mohar design tokens. The only file on the site that holds raw colours, radii, durations and shadows.
+   Every other stylesheet uses these names; a test fails if styles.css or dashboard.css carries a raw
+   colour. The full reference, with the reasons behind each value, is docs/design-system.md, and
+   specimen.html shows every token and component live. */
+:root {
+  color-scheme: dark;
+
+  /* ---- Ground and surfaces ----
+     Two layers, as in Apple's Human Interface Guidelines: content sits on solid grouped surfaces,
+     and only the navigation layer above it (header, menus, tab bars, footer card) is glass. */
+  --ground: #16130f;              /* page background, under the ambient light */
+  --ground-deep: #0c0a08;         /* code wells and terminal panels */
+  --surface-1: #1f1a15;           /* content tiles */
+  --surface-2: #2a231b;           /* raised tiles, secondary buttons, form fields */
+  --surface-3: #3a3026;           /* hover on surface-2 */
+  --surface-inset: #221d17;       /* a well inside a tile, sections set in from the page */
+
+  /* ---- Labels (text) ----
+     Primary for reading, secondary for supporting text. Both pass 4.5:1 on every surface above. */
+  --label: #ebe9e5;               /* 15.3:1 on ground */
+  --label-lede: #d9d4cc;          /* lead paragraphs */
+  --label-2: #b8ae9f;             /* 8.5:1 on ground, 7.1:1 on surface-2 */
+  --separator: #2e2721;           /* hairlines between rows */
+  --separator-strong: #4a4036;    /* outlines that must be seen */
+
+  /* ---- Brand ----
+     The seal is the one accent. Gold and brass come from the seal's metal and stay in the background. */
+  --seal: #c2312a;                /* primary actions, the accent tile */
+  --seal-hover: #a92a24;
+  --seal-press: #8f231e;
+  --seal-deep: #7d1e19;           /* code wells on a seal tile */
+  --on-seal: #ffffff;             /* text on seal, 5.6:1 */
+  --on-light: #3b0e0b;            /* text on the white button inside a seal tile */
+  --light-hover: #f2e9e1;
+  --seal-text: #e0574d;           /* vermilion for text on the dark ground, 4.97:1 */
+  --brass: #6e5426;
+  --gold: #c99a3e;                /* the seal's metal; focus rings on glass */
+
+  /* ---- Trust states ----
+     Each level and outcome has one fill, used the same way on the home page and the dashboard. */
+  --ok: #7fb37a;                  /* passed, allowed; text and meters */
+  --ok-fill: #3f6b3c;             /* an allowed receipt's stamp */
+  --level-0: #2a231b;             /* Ask first */
+  --level-1: #4a3a1c;             /* Supervised */
+  --level-2: #24361f;             /* Trusted, and the verify step */
+
+  /* ---- Data series ----
+     Checked for colour-blind separation on the dark surface; assign in this order, never cycle. */
+  --series-ran: #5b9bd5;
+  --series-asked: #c98f2a;
+  --series-refused: #d9473f;
+
+  /* ---- Materials (glass) ----
+     Glass is translucent ground with a blur and a lift in saturation, so the light behind it shows
+     through warm. Three thicknesses: thin for controls over content, regular for bars and the footer,
+     thick for menus that must stay readable over anything. */
+  --glass-thin: rgb(22 19 15 / 0.42);
+  --glass: rgb(22 19 15 / 0.58);
+  --glass-thick: rgb(26 22 17 / 0.82);
+  --glass-solid: #1d1914;         /* the fallback when transparency is off or unsupported */
+  --glass-blur: 22px;
+  --glass-saturate: 170%;
+  --glass-edge: rgb(255 240 220 / 0.11);      /* hairline outline */
+  --glass-edge-strong: rgb(255 240 220 / 0.32);
+  --glass-sheen: inset 0 1px 0 rgb(255 255 255 / 0.07); /* the lit top edge */
+
+  /* ---- Elevation ----
+     Only things that float over the page cast a shadow. Content tiles never do. */
+  --shadow-float: 0 12px 40px rgb(0 0 0 / 0.38);
+  --shadow-menu: 0 24px 48px rgb(0 0 0 / 0.45);
+
+  /* ---- Corner radii ----
+     Concentric: a shape inside another uses the outer radius minus the padding between them, so the
+     curves run parallel. Buttons and chips are capsules. */
+  --r-xs: 6px;                    /* inline code, chips inside rows */
+  --r-sm: 10px;                   /* rows, inputs, small wells */
+  --r-md: 16px;                   /* tiles inside a panel, code blocks */
+  --r-lg: 24px;                   /* tiles and panels */
+  --r-xl: 32px;                   /* sections set in from the page, the footer card */
+  --r-pill: 999px;                /* buttons, nav links, tabs, the header */
+
+  /* ---- Space ----
+     A 4 point base with 8 point steps. --edge is the page margin, --gap the space between sections. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+  --edge: clamp(16px, 4vw, 48px);
+  --gap: clamp(88px, 11vw, 168px);
+  --gap-tile: 8px;                /* between tiles on a board */
+  --target: 44px;                 /* the smallest tap target, each way */
+
+  /* ---- Type ----
+     Five sizes, each scaling down to a phone: display, heading, title, lead, body, plus small. */
+  --font: "Schibsted Grotesk", system-ui, sans-serif;
+  --deva: "Tiro Devanagari Marathi", serif;
+  --mono: /* taste-skill-ignore: code blocks only */ ui-monospace, "Cascadia Code", "SF Mono", Menlo, monospace;
+  --s-display: clamp(44px, 9.5vw, 160px);
+  --s-heading: clamp(30px, 4.4vw, 64px);
+  --s-title: clamp(20px, 1.8vw, 28px);
+  --s-lead: clamp(18px, 1.5vw, 22px);
+  --s-body: clamp(16px, 15px + 0.25vw, 18px);
+  --s-small: 14px;
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-heavy: 800;
+
+  /* ---- Motion ----
+     Short and eased out, like a spring that settles without bouncing. All of it stops under
+     prefers-reduced-motion. */
+  --dur-fast: 150ms;
+  --dur: 250ms;
+  --dur-slow: 450ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* ---- Layers ---- */
+  --z-bar: 10;
+  --z-menu: 20;
+}
+
+/* Reduce transparency: every glass surface turns solid. */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-thin: var(--glass-solid); --glass: var(--glass-solid); --glass-thick: var(--glass-solid); --glass-blur: 0px; --glass-saturate: 100%; }
+}
+/* Increase contrast: solid glass, outlines strong enough to see, secondary text brighter. */
+@media (prefers-contrast: more) {
+  :root { --glass-thin: var(--glass-solid); --glass: var(--glass-solid); --glass-thick: var(--glass-solid); --glass-blur: 0px; --glass-saturate: 100%;
+    --glass-edge: var(--glass-edge-strong); --separator: var(--separator-strong); --label-2: #d6cdbf; }
+}

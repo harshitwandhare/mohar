@@ -9,6 +9,11 @@ receipt format; each such change is called out.
 
 ### Added
 
+- One design system for the site and the dashboard (#318). Every colour, radius, space, type size and
+  duration now lives in `site/tokens.css`, documented in `docs/design-system.md` and shown live on
+  `specimen.html`. The header, menu, role switcher and footer are glass, and turn solid for readers who ask
+  for less transparency or more contrast. The footer is now a card of receipt-style rows, in place of the
+  name spelled out in blocks. Tests fail on any raw colour or radius outside the tokens.
 - A team dashboard on the website, `dashboard.html` (#313). Four views of one sample receipt log, for the
   developer, the reviewer, the engineering manager and the project lead, all computed in the browser,
   including a check of the hash chain. The sample comes from `tools/dashboard/sample.mjs` and is marked

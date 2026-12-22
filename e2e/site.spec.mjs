@@ -95,7 +95,7 @@ test('llms.txt points agents at the markdown docs', async ({ request }) => {
   expect(body).toContain('/docs/design.md');
 });
 
-const pages = ['/', '/dashboard.html', '/name.html', '/design.html', '/roadmap.html', '/integrations.html', '/compliance.html', '/engineering-bar.html', '/business-model.html', '/404.html'];
+const pages = ['/', '/dashboard.html', '/name.html', '/design-system.html', '/specimen.html', '/design.html', '/roadmap.html', '/integrations.html', '/compliance.html', '/engineering-bar.html', '/business-model.html', '/404.html'];
 
 test('no page is wider than a 320px phone, and each has the same header', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
@@ -130,7 +130,7 @@ test('header and footer links use the small step of the type scale', async ({ pa
   await page.goto('/');
   const sizes = await page.evaluate(() => {
     const small = getComputedStyle(document.documentElement).getPropertyValue('--s-small').trim();
-    const els = [...document.querySelectorAll('.bar > nav a, .foot-cols nav a')];
+    const els = [...document.querySelectorAll('.bar > nav a, .colophon-rows dd a')];
     return { small, got: [...new Set(els.map(e => getComputedStyle(e).fontSize))], n: els.length };
   });
   expect(sizes.n).toBeGreaterThan(4);
@@ -565,25 +565,20 @@ test('the closing section gives both installs and a way to try it with a team', 
   await expect(cta.locator('a[href$="issues/new?template=try.yml"]')).toHaveCount(1);
 });
 
-// The two plain tiles beside the closing block only work as side panels. Stacked under it on a
-// narrow screen they read as empty cards, right above the footer's own row of blocks.
-test('the closing block keeps its side tiles only where they sit beside it', async ({ page }) => {
-  for (const [width, beside] of [[1440, true], [901, true], [900, false], [768, false], [390, false]]) {
+// The footer reads as the page's last receipt: field names quoted like the receipt's JSON keys,
+// on a glass card, with every link a full tap target.
+test('the footer is a receipt card of quoted fields with full-size links', async ({ page }) => {
+  for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
-    const main = await page.locator('.cta-main').boundingBox();
-    const flanks = page.locator('.cta-flank');
-    await expect(flanks).toHaveCount(2);
-    for (let i = 0; i < 2; i++) {
-      const box = await flanks.nth(i).boundingBox();
-      if (!beside) {
-        expect(box, `${width}px flank ${i}`).toBeNull();
-        continue;
-      }
-      expect(box, `${width}px flank ${i}`).not.toBeNull();
-      expect(box.height, `${width}px flank ${i}`).toBeCloseTo(main.height, 0);
-      expect(box.y, `${width}px flank ${i}`).toBeCloseTo(main.y, 0);
-    }
+    const keys = await page.locator('.colophon-rows dt').allTextContents();
+    expect(keys).toEqual(['"product"', '"project"', '"community"', '"about"', '"license"']);
+    await expect(page.locator('footer .colophon')).toHaveClass(/glass/);
+    await expect(page.locator('footer .blocks')).toHaveCount(0);
+    const small = await page.locator('.colophon-rows dd a').evaluateAll(as => as.filter(a => {
+      const r = a.getBoundingClientRect(); return r.height < 44 || r.width < 24;
+    }).map(a => a.textContent));
+    expect(small, `${width}px`).toEqual([]);
   }
 });
 
@@ -684,15 +679,6 @@ test('each note under the loop diagram lines up with its step', async ({ page })
       expect(Math.abs(notes[i][1] - right), `right edge of note ${i + 1} at ${width}px`).toBeLessThan(1);
     });
   }
-});
-
-test('the closing wordmark letters sit on the display step', async ({ page }) => {
-  await page.goto('/');
-  const sizes = await page.evaluate(() => [
-    getComputedStyle(document.querySelector('.close .blocks span')).fontSize,
-    getComputedStyle(document.querySelector('h1')).fontSize,
-  ]);
-  expect(sizes[0]).toBe(sizes[1]);
 });
 
 test('inline code in the tiles and the closing section sits on the 16px step at every width', async ({ page }) => {
@@ -1004,4 +990,68 @@ test('the dashboard tabs follow the keyboard pattern for tabs', async ({ page })
   await expect(page.locator('#view-lead')).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(dev).toHaveAttribute('aria-selected', 'true');
+});
+
+// ---- Design system (docs/design-system.md) ----
+const sheets = ['site/styles.css', 'site/dashboard.css', 'site/specimen.css'];
+const stripComments = css => css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+test('stylesheets use tokens for every colour', () => {
+  for (const f of sheets) {
+    const raw = stripComments(readFileSync(f, 'utf8')).split('\n')
+      // A mask's black only sets opacity; it is never seen as a colour.
+      .filter(l => !/mask-image/.test(l))
+      .flatMap((l, i) => [...l.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab)\(/g)].map(m => `${f}:${i + 1} ${m[0]}`));
+    expect(raw, f).toEqual([]);
+  }
+});
+
+test('every corner radius comes from a radius token', () => {
+  for (const f of sheets) {
+    const bad = [...stripComments(readFileSync(f, 'utf8')).matchAll(/border-radius\s*:\s*([^;}]+)/g)]
+      .map(m => m[1].trim()).filter(v => !v.split(/\s+/).every(p => p === '0' || /^var\(--r-(xs|sm|md|lg|xl|pill)\)$/.test(p)));
+    expect(bad, f).toEqual([]);
+  }
+});
+
+test('every token a stylesheet uses is defined in tokens.css', () => {
+  const tokens = readFileSync('site/tokens.css', 'utf8');
+  const defined = new Set([...tokens.matchAll(/(--[a-z0-9-]+)\s*:/g)].map(m => m[1]));
+  for (const f of [...sheets, 'site/tokens.css']) {
+    const used = [...readFileSync(f, 'utf8').matchAll(/var\((--[a-z0-9-]+)/g)].map(m => m[1]);
+    expect([...new Set(used.filter(u => !defined.has(u)))], f).toEqual([]);
+  }
+});
+
+test('the design system page documents every token in tokens.css', () => {
+  const tokens = readFileSync('site/tokens.css', 'utf8').split('@media')[0];
+  const doc = readFileSync('docs/design-system.md', 'utf8');
+  const names = [...tokens.matchAll(/(--[a-z0-9-]+)\s*:/g)].map(m => m[1]);
+  expect(names.length).toBeGreaterThan(50);
+  expect(names.filter(n => !doc.includes(n))).toEqual([]);
+});
+
+test('every page loads the tokens before its styles', () => {
+  for (const f of readdirSync('site').filter(f => f.endsWith('.html'))) {
+    const html = readFileSync(`site/${f}`, 'utf8');
+    const t = html.search(/href="\/?tokens\.css"/), st = html.search(/href="\/?styles\.css"/);
+    if (st < 0) continue;
+    expect(t, f).toBeGreaterThan(-1);
+    expect(t, f).toBeLessThan(st);
+  }
+});
+
+test('the navigation layer is glass, and turns solid when the reader asks for more contrast', async ({ page }) => {
+  await page.goto('/');
+  const look = () => page.locator('header.bar').evaluate(e => {
+    const c = getComputedStyle(e); return { bg: c.backgroundColor, blur: c.backdropFilter || c.webkitBackdropFilter };
+  });
+  const glass = await look();
+  expect(glass.bg).toMatch(/rgba\(22, 19, 15, 0\.58\)|color\(srgb/);
+  await page.emulateMedia({ contrast: 'more' });
+  // Firefox under Playwright restyles for an emulated media feature only on the next load.
+  await page.reload();
+  const emulated = await page.evaluate(() => matchMedia('(prefers-contrast: more)').matches);
+  test.skip(!emulated, 'this engine does not emulate prefers-contrast');
+  await expect.poll(async () => (await look()).bg).toBe('rgb(29, 25, 20)');
 });
