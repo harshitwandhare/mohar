@@ -1590,7 +1590,7 @@ and cumulative metrics: <code>mohar.decisions</code> by result, <code>mohar.outc
 <code>mohar.decide.duration</code> (a histogram in milliseconds) and <code>mohar.inflight</code>. Spans carry no agent ids,
 targets or arguments. Export runs on its own thread, so a collector that is down or slow loses telemetry
 and never delays or changes a decision. Without the flag nothing is collected.</p>
-<p>Eleven endpoints, JSON in and out:</p>
+<p>Thirteen endpoints, JSON in and out:</p>
 <div class="highlight"><pre><span></span><code>POST /v1/decide   {agent, tool, target, args_sha256, call_id?}  -&gt;  {result, level, receipt_seq, lessons}
 POST /v1/outcome  {receipt_seq | call_id, verifier, result, evidence_sha256, reviewer?, review_secs?}  -&gt;  {receipt_seq, recheck}
 POST /v1/verify   {agent, task}  -&gt;  {verified, result}
@@ -1603,6 +1603,8 @@ POST /v1/batch  {by}  -&gt;  {by, batches: [{agent, capability, items: [{receipt
 POST /v1/predictions  {}  -&gt;  {people: {&lt;id&gt;: {predicted_today, checks, agreed}}}
 POST /v1/load  {}  -&gt;  {people: {&lt;id&gt;: {set, per_hour, flagged, asked, held, agents, flooding}}}
 POST /v1/rechecks  {}  -&gt;  {open: [{receipt_seq, reviewer}]}
+POST /v1/trust  {}  -&gt;  {at, log: {receipts, head}, trust: [{agent, capability, level, suspended, passed, failed, evidence, lower_bound, since, days_at_level, latest, remediation, next}]}
+POST /v1/receipts  {after?, limit?}  -&gt;  {log: {receipts, head}, oldest, gap, receipts: [{hash, receipt}]}
 </code></pre></div>
 <p><code>args_sha256</code> is the SHA-256 of the call's arguments as RFC 8785 canonical JSON. That form writes every
 number as a 64-bit float, so integers past 9007199254740991 (2^53 - 1) round to a neighbour and two
@@ -1648,6 +1650,30 @@ The first reviewer can't re-check their own accept (403), and an accept that isn
 pass clears the first reviewer's flag, so their accepts count again and their budget is whole again. A
 fail keeps it. Either way it changes nothing about the agent. Open re-checks and cleared flags are rebuilt
 from the log on start.</p>
+<p>Two endpoints only read, for pages such as <code>mohar dashboard</code>. Like the rest they take a POST with a JSON
+body. A browser asks the daemon before a page on another site may send one, the daemon refuses that
+check, and the request is never sent.</p>
+<p><code>/v1/trust</code> reports every agent and capability on record at the moment <code>at</code>. <code>level</code> is the level a
+decision would be made at now. <code>passed</code> and <code>failed</code> count verified outcomes, <code>evidence</code> is the same
+outcomes weighted by age (half weight after 30 days) and <code>lower_bound</code> is the Wilson bound over them.
+<code>since</code> is when the current level began and <code>days_at_level</code> how long ago that was. Both are null for a
+record that has never moved. <code>latest</code> is the last verified outcome (<code>at</code>, <code>passed</code>, <code>verifier</code>).
+<code>remediation</code> is the open plan (<code>verifier</code>, <code>passes_left</code>, <code>must_exercise</code>, <code>deadline</code>, <code>overdue</code>). <code>next</code>
+says what the next level needs: its <code>level</code>, the weighted <code>outcomes</code> and <code>lower_bound</code> it asks for,
+<code>not_before</code> (seven days at the level, fourteen after a serious failure) and <code>waiting_on</code>. That list
+names what is still missing, in this order: <code>remediation</code>, <code>days_at_level</code>, <code>quiet_after_serious</code>,
+<code>outcomes</code>, <code>lower_bound</code>. <code>next</code> is null at the capability's ceiling, for a high-risk irreversible
+capability at Supervised, and for a suspended agent. Reading changes nothing: a promotion happens at a
+decision, and replay of the log puts it at that decision's time, so a restarted daemon reports the same
+figures.</p>
+<p><code>/v1/receipts</code> returns receipts from the live log in order, each with its <code>hash</code>, so a page can check
+that every <code>prev</code> matches the hash before it and follow the log from the last <code>seq</code> it saw. With <code>after</code>
+it returns the receipts after that <code>seq</code>, and without it the latest ones. <code>limit</code> is 1 to 500 and
+defaults to 100. The daemon keeps the newest 1,000 receipts in memory. <code>oldest</code> is the first of those,
+and <code>gap</code> is true when receipts after <code>after</code> are older than that and have to be read from the log
+itself. Both endpoints give <code>log</code>, the number of receipts and the hash of the last one, so a page can
+say which receipt its figures stop at. In strict privacy mode they show ids as the log holds them,
+which means pseudonyms.</p>
 <p><code>/v1/person</code> records what a person did as a signed receipt (receipt spec section 5.1) and applies it:
 <code>promote</code> with <code>lesson</code> (the <code>failure</code> hash from a lesson) shares that lesson with every agent on its
 capability. <code>withdraw</code> with <code>lesson</code> takes a lesson the person judged wrong away from its agent and the
