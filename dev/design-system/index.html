@@ -1736,13 +1736,11 @@
 <p>If you are adding to the site, read the rules near the end first. A test enforces the most important one: colours are only ever written in <code>tokens.css</code>.</p>
 <h2 id="principles">Principles<a class="headerlink" href="#principles" title="Permanent link">&para;</a></h2>
 <p>The look follows Apple's Human Interface Guidelines for layered interfaces, adapted to a warm dark ground and one red accent.</p>
-<ol>
-<li><strong>Content first, controls float above it.</strong> The page has two layers. Content sits on solid surfaces. Navigation (the header, menus, the dashboard's role switcher and the footer card) floats above it on glass. Glass is never used for content, because text over a moving blur is harder to read.</li>
-<li><strong>One accent.</strong> The seal red marks the primary action in a view and the single most important tile in a section. Everything else is ground, surfaces and text.</li>
-<li><strong>Shapes nest.</strong> Corner radii are concentric, so a tile inside a panel has a smaller radius than the panel by about the padding between them. Buttons, tabs and chips are capsules.</li>
-<li><strong>Readable by everyone.</strong> Body text passes 4.5:1 on every surface, tap targets are 44 pixels each way, and every effect has an off switch that the browser can flip for the reader.</li>
-<li><strong>Show the product.</strong> Terminal output, receipts and real figures stand in for illustrations. The home page uses no stock photographs.</li>
-</ol>
+<p>The page has two layers. Content sits on solid surfaces, and navigation (the header, menus, the dashboard's role switcher and the footer card) floats above it on glass. Glass is never used for content, because text over a moving blur is harder to read.</p>
+<p>The seal red marks the primary action in a view and the one tile in a section that matters most. Everything else is ground, surfaces and text.</p>
+<p>Corner radii nest: a tile inside a panel has a smaller radius than the panel, by about the padding between them. Buttons, tabs and chips are capsules.</p>
+<p>Body text passes 4.5:1 on every surface, tap targets are 44 pixels each way, and every effect has an off switch the browser can flip for the reader.</p>
+<p>Where another site would use an illustration, this one shows the product: terminal output, receipts and real figures. The home page has no stock photographs.</p>
 <h2 id="layers">Layers<a class="headerlink" href="#layers" title="Permanent link">&para;</a></h2>
 <p>From the back of the page to the front:</p>
 <table>
@@ -1776,7 +1774,7 @@
 </tr>
 </tbody>
 </table>
-<p>The ambient light is a picture and not a CSS gradient on purpose. It costs one small request, looks the same in every browser, and gives the glass something warm to pick up as the page scrolls under it.</p>
+<p>The ambient light is a picture on purpose. It costs one small request, looks the same in every browser, and gives the glass something warm to pick up as the page scrolls under it.</p>
 <h2 id="colour">Colour<a class="headerlink" href="#colour" title="Permanent link">&para;</a></h2>
 <h3 id="ground-and-surfaces">Ground and surfaces<a class="headerlink" href="#ground-and-surfaces" title="Permanent link">&para;</a></h3>
 <table>
@@ -2041,7 +2039,7 @@
 </tr>
 </tbody>
 </table>
-<p>Use the <code>.glass</code> class to apply all of it at once. It sets the fill, the blur, the outline, the top highlight and the floating shadow. In browsers without <code>backdrop-filter</code> it falls back to <code>--glass-solid</code>.</p>
+<p>Use the <code>.glass</code> class to apply all of it at once. It sets the fill, the blur, the outline and the lit top edge. The header adds the floating shadow itself, because it is the only glass surface that moves over content. In browsers without <code>backdrop-filter</code> it falls back to <code>--glass-solid</code>.</p>
 <p>Glass is reserved for the navigation layer. A glass content card is a mistake, even when it looks good in a screenshot.</p>
 <h2 id="shape">Shape<a class="headerlink" href="#shape" title="Permanent link">&para;</a></h2>
 <h3 id="corner-radii">Corner radii<a class="headerlink" href="#corner-radii" title="Permanent link">&para;</a></h3>
@@ -2088,7 +2086,7 @@
 </table>
 <p>The rule is concentric radii: inner radius equals outer radius minus the padding between the two edges. A <code>--r-md</code> tile with 8px of space inside a <code>--r-lg</code> panel follows it. When a row of tiles joins into one shape, as the four steps under "One decision, four steps" do, only the outer corners take the larger radius.</p>
 <h3 id="elevation">Elevation<a class="headerlink" href="#elevation" title="Permanent link">&para;</a></h3>
-<p>Only floating things cast a shadow: the header and the open menu (<code>--shadow-float</code>, <code>--shadow-menu</code>). The footer card is glass but sits at rest, so it keeps only the lit top edge. Content tiles are flat and separated by space and colour.</p>
+<p>Only floating things cast a shadow: the header and the open menu (<code>--shadow-float</code>, <code>--shadow-menu</code>). Every other glass surface, the footer card included, sits at rest and keeps only the lit top edge. Content tiles are flat and separated by space and colour.</p>
 <p>Two stacking layers keep floating things in order: <code>--z-bar</code> for the header and the sticky role switcher, and <code>--z-menu</code> for open menus and the skip link.</p>
 <h2 id="space">Space<a class="headerlink" href="#space" title="Permanent link">&para;</a></h2>
 <p>A 4 point base with 8 point steps: <code>--sp-1</code> 4px, <code>--sp-2</code> 8px, <code>--sp-3</code> 12px, <code>--sp-4</code> 16px, <code>--sp-5</code> 24px, <code>--sp-6</code> 32px, <code>--sp-7</code> 48px, <code>--sp-8</code> 64px.</p>
@@ -2143,7 +2141,7 @@
 </tbody>
 </table>
 <p>Three weights only: <code>--w-regular</code> 400, <code>--w-medium</code> 500 and <code>--w-heavy</code> 800. Headings are heavy with tight negative tracking, and body text is regular.</p>
-<p>Two details matter. Headings use <code>text-wrap: balance</code> and paragraphs use <code>text-wrap: pretty</code>, so no line ends on one orphaned word. Tabular figures go only on numbers that change in place, such as the simulator's counters. On text with commas or colons they widen the punctuation.</p>
+<p>Headings use <code>text-wrap: balance</code> and paragraphs use <code>text-wrap: pretty</code>, so no line ends on one orphaned word. Tabular figures go only on numbers that change in place, such as the simulator's counters. On text with commas or colons they widen the punctuation.</p>
 <h2 id="motion">Motion<a class="headerlink" href="#motion" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

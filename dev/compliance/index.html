@@ -1327,9 +1327,9 @@ written so the design meets them from the start. It isn't legal advice. Anyone d
 regulated setting should have counsel confirm how these rules apply to them.</p>
 <p>Two different questions run through this page:</p>
 <ul>
-<li><strong>Rules on the project.</strong> What applies to Mohar itself, as open-source software published by an
+<li>What applies to Mohar itself, as open-source software published by an
   individual with no revenue.</li>
-<li><strong>Rules on the people who use it.</strong> What Mohar's users have to prove, and how Mohar's receipts help
+<li>What Mohar's users have to prove, and how Mohar's receipts help
   them prove it.</li>
 </ul>
 <h2 id="summary">Summary<a class="headerlink" href="#summary" title="Permanent link">&para;</a></h2>
@@ -1390,34 +1390,34 @@ obligations: stand-alone high-risk systems listed in Annex III now apply from <s
 AI that is a safety component of regulated products (Annex I) from <strong>2 August 2028</strong>.</p>
 <p>What Mohar's receipts are built to support:</p>
 <ul>
-<li><strong>Article 12, record-keeping.</strong> High-risk systems must "technically allow for the automatic recording
+<li>Article 12, on record-keeping, says high-risk systems must "technically allow for the automatic recording
   of events (logs) over the lifetime of the system", with logs that help identify risk, support
   post-market monitoring and monitor operation. Every Mohar decision is logged automatically, chained,
   and signed, so a deployer can show the log is complete and unaltered.</li>
-<li><strong>Article 14, human oversight.</strong> People must be able to understand, override and stop the system.
+<li>Article 14, on human oversight, says people must be able to understand, override and stop the system.
   Escalation sends out-of-bounds actions to a named person, the approval is bound to the exact action,
   and the person's identity is in the receipt.</li>
 </ul>
 <p>Mohar doesn't make an agent compliant on its own. It gives the deployer the records and controls the Act
 asks for.</p>
 <h2 id="gdpr-and-us-state-privacy-laws">GDPR and US state privacy laws<a class="headerlink" href="#gdpr-and-us-state-privacy-laws" title="Permanent link">&para;</a></h2>
-<p>An append-only log and a right to erasure (GDPR Article 17) pull in opposite directions. Mohar resolves
-this in the design rather than later:</p>
+<p>An append-only log and a right to erasure (GDPR Article 17) pull in opposite directions. Mohar settles
+this in the design, up front:</p>
 <ol>
-<li><strong>No personal data in the chained fields.</strong> Receipts identify people and agents by pseudonymous
+<li>The chained fields hold no personal data. Receipts identify people and agents by pseudonymous
    identifiers (<code>human:7f3a...</code>), never by name or email. The mapping from identifier to person lives in a
    separate, mutable directory file. A log made with <code>mohar init --strict-privacy</code> goes further: agent
    ids and targets, since a file path can name a patient, enter the chain only as keyed hashes, and the
    clear values sit in <code>identities.jsonl</code> outside it.</li>
-<li><strong>Arguments are hashed, never stored.</strong> <code>args_sha256</code> proves which action was approved without keeping
+<li>Arguments are hashed and never stored. <code>args_sha256</code> proves which action was approved without keeping
    its contents.</li>
-<li><strong>Erasure by destroying the mapping.</strong> Deleting a person's directory entry, and any per-person key
+<li>Erasure works by destroying the mapping. Deleting a person's directory entry, and any per-person key
    used to encrypt optional notes, leaves the chain verifiable but no longer linked to that person. This
-   approach (often called crypto-shredding) is the common answer for immutable logs; whether it fully
+   approach (often called crypto-shredding) is the common answer for immutable logs. Whether it fully
    satisfies Article 17 hasn't been settled by regulators, so deployers should confirm with their DPO.</li>
-<li><strong>Retention is a setting.</strong> Old segments can be archived or dropped after a signed checkpoint, so the
+<li>Retention is a setting. Old segments can be archived or dropped after a signed checkpoint, so the
    remaining chain still verifies from that checkpoint.</li>
-<li><strong>Local by default.</strong> The log lives on the deployer's machine. Nothing is sent to the project.</li>
+<li>The log lives on the deployer's machine. Nothing is sent to the project.</li>
 </ol>
 <p>The project website sets no cookies, runs no analytics and collects nothing.</p>
 <h2 id="eu-cyber-resilience-act">EU Cyber Resilience Act<a class="headerlink" href="#eu-cyber-resilience-act" title="Permanent link">&para;</a></h2>
@@ -1474,8 +1474,8 @@ change that adds a non-standard cryptographic algorithm must revisit this.</p>
 </table>
 <h2 id="control-matrix">Control matrix<a class="headerlink" href="#control-matrix" title="Permanent link">&para;</a></h2>
 <p>The specific requirements Mohar helps a deployer meet, the feature that meets each one, how it is proven,
-and whether it exists today. A deployer still needs their own policies, risk assessment and auditor;
-software alone certifies nothing.</p>
+and whether it exists today. A deployer still needs their own policies, risk assessment and auditor.
+Software alone certifies nothing.</p>
 <table>
 <thead>
 <tr>
@@ -1598,7 +1598,7 @@ software alone certifies nothing.</p>
 <p>The development practices auditors look for under ISO/IEC 27001 A.8.25 to A.8.29 (secure development)
 and SOC 2 CC8:</p>
 <ul>
-<li>every change starts from an issue and lands through a reviewed pull request; <code>main</code> is protected with
+<li>every change starts from an issue and lands through a reviewed pull request. <code>main</code> is protected with
   14 required checks, linear history and no force pushes;</li>
 <li>static analysis (CodeQL, clippy with warnings denied), secret scanning (gitleaks), dependency
   advisories and licences (cargo-deny), workflow security (zizmor), OpenSSF Scorecard;</li>

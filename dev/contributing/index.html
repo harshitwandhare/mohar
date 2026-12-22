@@ -1216,7 +1216,7 @@ correctness is high, and that applies to everyone.</p>
 <ol>
 <li>Every change starts from an issue. Comment on it before you start so work isn't duplicated.</li>
 <li>Branch, make one focused change, and open a pull request that links the issue.</li>
-<li>CI must be green. A maintainer reviews every pull request; nothing merges unreviewed.</li>
+<li>CI must be green. A maintainer reviews every pull request. Nothing merges unreviewed.</li>
 </ol>
 <h2 id="sign-off">Sign-off<a class="headerlink" href="#sign-off" title="Permanent link">&para;</a></h2>
 <p>Commits must be signed off under the <a href="https://developercertificate.org/">Developer Certificate of Origin</a>:</p>
@@ -1242,7 +1242,7 @@ MCP proxy's client side, with no daemon behind it). <code>mcp_client</code> star
 <div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>corpus/mcp_client<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>cp<span class="w"> </span>seeds/mcp_client/*<span class="w"> </span>corpus/mcp_client/
 cargo<span class="w"> </span>+nightly<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>mcp_client<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span><span class="w"> </span>-dict<span class="o">=</span>dicts/mcp_client.dict
 </code></pre></div>
-<p>A crash input lands in <code>fuzz/artifacts/</code>; turn it into a regression test with the fix, under
+<p>A crash input lands in <code>fuzz/artifacts/</code>. Turn it into a regression test with the fix, under
 <code>crates/mohar-core/tests/</code> or, for <code>mcp_client</code>, in the tests of <code>crates/mohar-cli/src/mcp.rs</code>.</p>
 <p>Site (Node 24):</p>
 <div class="highlight"><pre><span></span><code>npm<span class="w"> </span>ci

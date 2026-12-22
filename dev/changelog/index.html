@@ -1665,6 +1665,10 @@ receipt format; each such change is called out.</p>
 <h2 id="unreleased"><a href="https://github.com/harshitwandhare/mohar/compare/v0.4.1...HEAD">Unreleased</a><a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li>A test that keeps the docs in plain sentences: it fails on an em-dash, a semicolon joining two
+  sentences, a bold-label bullet or a stock marketing word in any markdown the docs site shows. The docs,
+  the README and the site copy were rewritten to pass it. Receipt spec 1.12.2 is that rewording only, with
+  no rule changed (#320).</li>
 <li>One design system for the site and the dashboard (#318). Every colour, radius, space, type size and
   duration now lives in <code>site/tokens.css</code>, documented in <code>docs/design-system.md</code> and shown live on
   <code>specimen.html</code>. The header, menu, role switcher and footer are glass, and turn solid for readers who ask
