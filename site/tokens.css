@@ -7,24 +7,25 @@
 
   /* ---- Ground and surfaces ----
      Two layers, as in Apple's Human Interface Guidelines: content sits on solid grouped surfaces,
-     and only the navigation layer above it (header, menus, tab bars, footer card) is glass. */
-  --ground: #16130f;              /* page background, under the ambient light */
-  --ground-deep: #0c0a08;         /* code wells and terminal panels */
-  --surface-1: #1f1a15;           /* content tiles */
-  --surface-2: #2a231b;           /* raised tiles, secondary buttons, form fields */
-  --surface-3: #3a3026;           /* hover on surface-2 */
-  --surface-inset: #221d17;       /* a well inside a tile, sections set in from the page */
+     and only the navigation layer above it (header, menus, tab bars, footer card) is glass. Neutral
+     graphite in the dark theme and paper in the light one; colour is kept for meaning. */
+  --ground: #0c0c0b;              /* page background */
+  --ground-deep: #050505;         /* code wells and terminal panels, the hero stage */
+  --surface-1: #161615;           /* content tiles */
+  --surface-2: #20201e;           /* raised tiles, secondary buttons, form fields */
+  --surface-3: #2c2c29;           /* hover on surface-2 */
+  --surface-inset: #121211;       /* a well inside a tile, sections set in from the page */
 
   /* ---- Labels (text) ----
      Primary for reading, secondary for supporting text. Both pass 4.5:1 on every surface above. */
-  --label: #ebe9e5;               /* 15.3:1 on ground */
-  --label-lede: #d9d4cc;          /* lead paragraphs */
-  --label-2: #b8ae9f;             /* 8.5:1 on ground, 7.1:1 on surface-2 */
-  --separator: #2e2721;           /* hairlines between rows */
-  --separator-strong: #4a4036;    /* outlines that must be seen */
+  --label: #f2f2f0;               /* 17.6:1 on ground */
+  --label-lede: #d9d8d2;          /* lead paragraphs */
+  --label-2: #a8a69e;             /* 8.0:1 on ground, 6.7:1 on surface-2 */
+  --separator: #262624;           /* hairlines between rows */
+  --separator-strong: #42413d;    /* outlines that must be seen */
 
   /* ---- Brand ----
-     The seal is the one accent. Gold and brass come from the seal's metal and stay in the background. */
+     The seal is the one accent, on actions. Gold comes from the seal's metal. */
   --seal: #c2312a;                /* primary actions, the accent tile */
   --seal-hover: #a92a24;
   --seal-press: #8f231e;
@@ -32,42 +33,42 @@
   --on-seal: #ffffff;             /* text on seal, 5.6:1 */
   --on-light: #3b0e0b;            /* text on the white button inside a seal tile */
   --light-hover: #f2e9e1;
-  --seal-text: #e0574d;           /* vermilion for text on the dark ground, 4.97:1 */
+  --seal-text: #e5675d;           /* vermilion for text on the ground, 5.6:1 */
   --brass: #6e5426;
   --gold: #c99a3e;                /* the seal's metal; focus rings on glass */
 
   /* ---- Trust states ----
      Each level and outcome has one fill, used the same way on the home page and the dashboard. */
-  --ok: #7fb37a;                  /* passed, allowed; text and meters */
+  --ok: #86b981;                  /* passed, allowed; text and meters */
   --ok-fill: #3f6b3c;             /* an allowed receipt's stamp */
-  --level-0: #2a231b;             /* Ask first */
-  --level-1: #4a3a1c;             /* Supervised */
-  --level-2: #24361f;             /* Trusted, and the verify step */
+  --level-0: #232321;             /* Ask first */
+  --level-1: #3d3420;             /* Supervised */
+  --level-2: #213422;             /* Trusted, and the verify step */
 
   /* ---- Data series ----
-     Checked for colour-blind separation on the dark surface; assign in this order, never cycle. */
+     Checked for colour-blind separation on the surface; assign in this order, never cycle. */
   --series-ran: #5b9bd5;
   --series-asked: #c98f2a;
   --series-refused: #d9473f;
 
   /* ---- Materials (glass) ----
-     Glass is translucent ground with a blur and a lift in saturation, so the light behind it shows
-     through warm. Three thicknesses: thin for controls over content, regular for bars and the footer,
-     thick for menus that must stay readable over anything. */
-  --glass-thin: rgb(22 19 15 / 0.42);
-  --glass: rgb(22 19 15 / 0.58);
-  --glass-thick: rgb(26 22 17 / 0.82);
-  --glass-solid: #1d1914;         /* the fallback when transparency is off or unsupported */
+     Glass is translucent ground with a blur and a lift in saturation. Three thicknesses: thin for
+     controls over content, regular for bars and the footer, thick for menus that must stay readable. */
+  --glass-thin: rgb(12 12 11 / 0.42);
+  --glass: rgb(12 12 11 / 0.6);
+  --glass-thick: rgb(18 18 17 / 0.84);
+  --glass-solid: #141413;         /* the fallback when transparency is off or unsupported */
   --glass-blur: 22px;
   --glass-saturate: 170%;
-  --glass-edge: rgb(255 240 220 / 0.11);      /* hairline outline */
-  --glass-edge-strong: rgb(255 240 220 / 0.32);
+  --glass-edge: rgb(255 255 255 / 0.1);       /* hairline outline */
+  --glass-edge-strong: rgb(255 255 255 / 0.32);
   --glass-sheen: inset 0 1px 0 rgb(255 255 255 / 0.07); /* the lit top edge */
 
   /* ---- Elevation ----
      Only things that float over the page cast a shadow. Content tiles never do. */
   --shadow-float: 0 12px 40px rgb(0 0 0 / 0.38);
   --shadow-menu: 0 24px 48px rgb(0 0 0 / 0.45);
+  --label-2-more: #d6d4cc;        /* secondary text under increased contrast */
 
   /* ---- Corner radii ----
      Concentric: a shape inside another uses the outer radius minus the padding between them, so the
@@ -122,6 +123,41 @@
   --z-menu: 20;
 }
 
+/* ---- Light theme ----
+   Paper and ink. Used when the system asks for light and the reader hasn't chosen, or when they chose
+   light with the header's switch (theme.js sets data-theme on the root). */
+@media (prefers-color-scheme: light) {
+  :root:where(:not([data-theme="dark"])) {
+    color-scheme: light;
+    --ground: #f4f4f2; --ground-deep: #141413; --surface-1: #ffffff; --surface-2: #ebeae5; --surface-3: #dfded8; --surface-inset: #eeede8;
+    --label: #1c1c1a; --label-lede: #3a3a37; --label-2: #5c5b56; --separator: #dcdad3; --separator-strong: #b5b2a9;
+    --seal-text: #b02a23; --ok: #2f6b2b; --level-0: #ebeae5; --level-1: #f0e3c4; --level-2: #d7e9d3;
+    --series-ran: #2f6fb0; --series-asked: #a8690c; --series-refused: #c2312a;
+    --glass-thin: rgb(244 244 242 / 0.5); --glass: rgb(244 244 242 / 0.68); --glass-thick: rgb(250 250 248 / 0.88); --glass-solid: #f4f4f2; --brass: #e4d5b2; --gold: #85601c;
+    --glass-edge: rgb(0 0 0 / 0.08); --glass-edge-strong: rgb(0 0 0 / 0.3); --glass-sheen: inset 0 1px 0 rgb(255 255 255 / 0.7);
+    --shadow-float: 0 12px 32px rgb(20 18 12 / 0.1); --shadow-menu: 0 24px 48px rgb(20 18 12 / 0.16); --label-2-more: #2e2d2a;
+  }
+}
+:root:where([data-theme="light"]) {
+  color-scheme: light;
+  --ground: #f4f4f2; --ground-deep: #141413; --surface-1: #ffffff; --surface-2: #ebeae5; --surface-3: #dfded8; --surface-inset: #eeede8;
+  --label: #1c1c1a; --label-lede: #3a3a37; --label-2: #5c5b56; --separator: #dcdad3; --separator-strong: #b5b2a9;
+  --seal-text: #b02a23; --ok: #2f6b2b; --level-0: #ebeae5; --level-1: #f0e3c4; --level-2: #d7e9d3;
+  --series-ran: #2f6fb0; --series-asked: #a8690c; --series-refused: #c2312a;
+  --glass-thin: rgb(244 244 242 / 0.5); --glass: rgb(244 244 242 / 0.68); --glass-thick: rgb(250 250 248 / 0.88); --glass-solid: #f4f4f2; --brass: #e4d5b2; --gold: #85601c;
+  --glass-edge: rgb(0 0 0 / 0.08); --glass-edge-strong: rgb(0 0 0 / 0.3); --glass-sheen: inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --shadow-float: 0 12px 32px rgb(20 18 12 / 0.1); --shadow-menu: 0 24px 48px rgb(20 18 12 / 0.16); --label-2-more: #2e2d2a;
+}
+/* The stage and the dark wells keep the dark theme in both: the hero, because the stamp is lit like an
+   object on black, and terminals, code and the receipt, because they read as a screen. */
+html :is(.dark-stage, .prose pre, .mosaic-term, .receipt-json, .field-term) {
+  color-scheme: dark;
+  --ground: #050505; --surface-1: #161615; --surface-2: #20201e; --surface-3: #2c2c29;
+  --label: #f2f2f0; --label-lede: #d9d8d2; --label-2: #a8a69e; --seal-text: #e5675d; --ok: #86b981;
+  --glass-edge: rgb(255 255 255 / 0.1);
+  color: var(--label);            /* the inherited text colour is the page's, so set it again here */
+}
+
 /* Reduce transparency: every glass surface turns solid. */
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass-thin: var(--glass-solid); --glass: var(--glass-solid); --glass-thick: var(--glass-solid); --glass-blur: 0px; --glass-saturate: 100%; }
@@ -129,5 +165,5 @@
 /* Increase contrast: solid glass, outlines strong enough to see, secondary text brighter. */
 @media (prefers-contrast: more) {
   :root { --glass-thin: var(--glass-solid); --glass: var(--glass-solid); --glass-thick: var(--glass-solid); --glass-blur: 0px; --glass-saturate: 100%;
-    --glass-edge: var(--glass-edge-strong); --separator: var(--separator-strong); --label-2: #d6cdbf; }
+    --glass-edge: var(--glass-edge-strong); --separator: var(--separator-strong); --label-2: var(--label-2-more); }
 }

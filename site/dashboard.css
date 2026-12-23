@@ -1,8 +1,20 @@
 /* The team dashboard. Same tokens as the home page (tokens.css); data sits in plain tables. */
 .dash { padding-bottom: var(--gap); }
-.dash-head { margin: 56px 0 32px; }
+/* The head: the page's promise on the left, the four views it holds on the right, each one a way in. */
+.dash-head { margin: 56px 0 32px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--sp-6) var(--sp-8); align-items: end; }
 .dash-head h1 { font-size: var(--s-heading); line-height: 1.02; letter-spacing: -0.03em; margin: 0 0 20px; max-width: 18ch; }
-.dash-head .lede { max-width: 62ch; margin: 0 0 20px; }
+.dash-head .lede { max-width: 52ch; margin: 0 0 20px; }
+.role-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-tile); }
+.role-card { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; height: 100%; min-height: 132px; padding: var(--sp-5); text-align: left; cursor: pointer;
+  border: 0; border-radius: var(--r-lg); background: var(--surface-1); color: var(--label); font: inherit; transition: background var(--dur-fast) var(--ease); }
+.role-card:hover { background: var(--surface-2); }
+.role-card.on { background: var(--surface-2); }
+.rc-name { font-weight: var(--w-heavy); font-size: var(--s-title); letter-spacing: -0.01em; line-height: 1.15; }
+.role-card.on .rc-name { color: var(--seal-text); }
+.rc-line { color: var(--label-2); font-size: var(--s-small); max-width: 32ch; }
+@media (max-width: 1000px) { .dash-head { grid-template-columns: minmax(0, 1fr); align-items: start; } }
+/* On a phone the tabs just below do the same job, so the cards give the first screen back to the figures. */
+@media (max-width: 700px) { .role-cards { display: none; } }
 .sample-flag, .live-flag { max-width: 62ch; margin: 0; padding: 16px 20px; background: var(--surface-2); border-radius: var(--r-md); }
 .sample-flag strong { color: var(--label); }
 .live-flag { max-width: 80ch; overflow-wrap: anywhere; }
@@ -10,7 +22,8 @@
 .dash-status { padding: 0 var(--edge); margin: 0 0 32px; font-size: var(--s-small); color: var(--label-2); min-height: 1.5em; }
 
 .view { margin-bottom: 0; }
-.view h2 { margin: 0; }
+/* View titles sit one step below the page title, so the figures under them start on the first screen. */
+.view h2 { margin: 0; font-size: clamp(26px, 2.4vw, 38px); line-height: 1.1; letter-spacing: -0.02em; }
 .view h3 { font-size: var(--s-title); letter-spacing: -0.01em; margin: 48px 0 16px; }
 .view-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 32px; }
 .who { display: inline-flex; align-items: center; gap: 12px; font-size: var(--s-small); color: var(--label-2); }
@@ -101,4 +114,4 @@
   .caps-table .next { grid-column: 1 / -1; min-width: 0; }
 }
 /* With nothing to show, the page hides its tabs; their display rule would otherwise win over [hidden]. */
-.roles[hidden] { display: none; }
+.roles[hidden], .role-cards[hidden] { display: none; }

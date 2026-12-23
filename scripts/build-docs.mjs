@@ -30,6 +30,7 @@ const navLinks = cur => [
 const header = cur => `<header class="bar glass">
   <a class="wordmark" href="./" translate="no"><img src="assets/brand/mohar-mark-96.png" alt="" width="28" height="28">Mohar</a>
   <nav aria-label="Primary">${navLinks(cur)}</nav>
+  <button class="theme-switch" type="button" hidden>Light</button>
   <details class="menu"><summary>Menu</summary><nav aria-label="Menu">${navLinks(cur)}</nav></details>
 </header>`;
 
@@ -41,10 +42,11 @@ function page({ title, blurb, body, toc, md, page }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Mohar</title>
 <meta name="description" content="${blurb}">
-<meta name="theme-color" content="#16130f">
+<meta name="theme-color" content="#0c0c0b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Marathi&family=Schibsted+Grotesk:wght@400;500;800&display=swap" rel="stylesheet">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="icon" href="favicon.ico" sizes="any">

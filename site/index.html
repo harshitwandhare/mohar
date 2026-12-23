@@ -6,10 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mohar · trust that agents earn</title>
 <meta name="description" content="Mohar is an open-source trust layer for AI agents. Authority is earned per capability from verified results and lost the moment an agent gets it wrong. Every decision leaves a sealed receipt.">
-<meta name="theme-color" content="#16130f">
+<meta name="theme-color" content="#0c0c0b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Marathi&family=Schibsted+Grotesk:wght@400;500;800&display=swap" rel="stylesheet">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -32,11 +33,12 @@
 <header class="bar glass">
   <a class="wordmark" href="#top" translate="no"><img src="assets/brand/mohar-mark-96.png" alt="" width="28" height="28">Mohar</a>
   <nav aria-label="Primary"><a href="dashboard.html">Dashboard</a><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav>
+  <button class="theme-switch" type="button" hidden>Light</button>
   <details class="menu"><summary>Menu</summary><nav aria-label="Menu"><a href="dashboard.html">Dashboard</a><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav></details>
 </header>
 
 <main id="main">
-  <section class="hero" id="top">
+  <section class="hero dark-stage" id="top">
     <div class="hero-copy">
       <h1>Trust, earned.</h1>
       <p class="lede">Mohar watches what an AI agent does, checks whether the result was right, and turns that record into permission, one capability at a time. One wrong move on a gated capability and the right is gone. Every decision is sealed with a receipt.</p>

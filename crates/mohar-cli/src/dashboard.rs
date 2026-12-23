@@ -51,9 +51,9 @@ const FILES: [(&str, &str, &[u8]); 7] = [
         include_bytes!("../../../site/assets/brand/mohar-mark-96.png"),
     ),
     (
-        "/assets/ambient.webp",
-        "image/webp",
-        include_bytes!("../../../site/assets/ambient.webp"),
+        "/theme.js",
+        "text/javascript; charset=utf-8",
+        include_bytes!("../../../site/theme.js"),
     ),
     (
         "/assets/brand/mohar-seal-512.png",

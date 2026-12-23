@@ -31,7 +31,7 @@
   // Nothing to show: say why, and leave no empty views or figures behind.
   const stop = msg => {
     status.textContent = msg;
-    for (const v of document.querySelectorAll('.view, .roles')) v.hidden = true;
+    for (const v of document.querySelectorAll('.view, .roles, .role-cards')) v.hidden = true;
     document.body.dataset.ready = 'error';
   };
 
@@ -354,7 +354,9 @@
 
   // Tabs: arrow keys move between them, as the ARIA pattern asks.
   const tabs = [...document.querySelectorAll('[role=tab]')];
+  const cards = [...document.querySelectorAll('.role-card')];
   const show = tab => {
+    for (const c of cards) c.classList.toggle('on', c.dataset.tab === tab.id);
     for (const t of tabs) {
       const on = t === tab;
       t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
@@ -370,6 +372,10 @@
       e.preventDefault(); tabs[j].focus(); show(tabs[j]);
     });
   }
+
+  // The role cards in the head open the same views as the tabs.
+  for (const c of cards) c.addEventListener('click', () => { const t = $(c.dataset.tab); show(t); t.focus(); });
+  show(tabs[0]);
 
   renderDev(); renderRev(); renderMgr();
   await renderLead();

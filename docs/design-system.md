@@ -6,7 +6,9 @@ If you are adding to the site, read the rules near the end first. A test enforce
 
 ## Principles
 
-The look follows Apple's Human Interface Guidelines for layered interfaces, adapted to a warm dark ground and one red accent.
+The look follows Apple's Human Interface Guidelines for layered interfaces: neutral graphite in the dark theme, paper and ink in the light one, and one red accent. Colour is kept for meaning, so a tile is coloured only when its colour says something, such as a trust level.
+
+The site follows the reader's system setting. The switch in the header overrides it and remembers the choice (`site/theme.js`, loaded before the page paints, so a saved choice never flashes the other theme first). The hero is the one exception: it sits on a near-black stage in both themes, because the stamp is lit like an object on black. Terminals, code blocks and the receipt keep the dark theme too, because they read as a screen.
 
 The page has two layers. Content sits on solid surfaces, and navigation (the header, menus, the dashboard's role switcher and the footer card) floats above it on glass. Glass is never used for content, because text over a moving blur is harder to read.
 
@@ -24,12 +26,9 @@ From the back of the page to the front:
 
 | Layer | What it is | Tokens |
 | --- | --- | --- |
-| Ambient light | A 10 KB blurred picture of the seal's gold and vermilion, fixed behind the page | `site/assets/ambient.webp`, made by `tools/logo/ambient.py` |
 | Ground | The page colour, visible between sections | `--ground` |
 | Content | Tiles, panels, code wells and tables, all solid | `--surface-1`, `--surface-2`, `--surface-inset`, `--ground-deep` |
 | Navigation | The header, menus, tab bars and the footer card, all glass | `--glass-thin`, `--glass`, `--glass-thick` |
-
-The ambient light is a picture on purpose. It costs one small request, looks the same in every browser, and gives the glass something warm to pick up as the page scrolls under it.
 
 ## Colour
 
@@ -37,24 +36,29 @@ The ambient light is a picture on purpose. It costs one small request, looks the
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--ground` | `#16130f` | Page background |
-| `--ground-deep` | `#0c0a08` | Code blocks, terminal panels, the receipt JSON |
-| `--surface-1` | `#1f1a15` | Content tiles |
-| `--surface-2` | `#2a231b` | Raised tiles, secondary buttons, form fields |
-| `--surface-3` | `#3a3026` | Hover state on `--surface-2` |
-| `--surface-inset` | `#221d17` | A section set in from the page, such as the simulator panel |
+Each token has a dark value and a light value. The dark one is the default.
+
+| Token | Dark | Light | Use |
+| --- | --- | --- | --- |
+| `--ground` | `#0c0c0b` | `#f4f4f2` | Page background |
+| `--ground-deep` | `#050505` | `#141413` | Code blocks, terminal panels, the receipt JSON |
+| `--surface-1` | `#161615` | `#ffffff` | Content tiles |
+| `--surface-2` | `#20201e` | `#ebeae5` | Raised tiles, secondary buttons, form fields |
+| `--surface-3` | `#2c2c29` | `#dfded8` | Hover state on `--surface-2` |
+| `--surface-inset` | `#121211` | `#eeede8` | A section set in from the page, such as the simulator panel |
 
 ### Labels
 
 Named after their job, as Apple names its label colours.
 
-| Token | Value | Contrast on ground | Use |
+| Token | Dark | Light | Use |
 | --- | --- | --- | --- |
-| `--label` | `#ebe9e5` | 15.3:1 | Headings and body text |
-| `--label-lede` | `#d9d4cc` | 13.0:1 | Lead paragraphs under a heading |
-| `--label-2` | `#b8ae9f` | 8.5:1 | Supporting text, captions, table headers. Still 5.9:1 on `--surface-3` |
-| `--separator` | `#2e2721` | | Hairlines between rows |
-| `--separator-strong` | `#4a4036` | | Outlines that have to be seen |
+| `--label` | `#f2f2f0`, 17.6:1 | `#1c1c1a`, 16:1 | Headings and body text |
+| `--label-lede` | `#d9d8d2` | `#3a3a37` | Lead paragraphs under a heading |
+| `--label-2` | `#a8a69e`, 8.0:1 | `#5c5b56`, 6.4:1 | Supporting text, captions, table headers |
+| `--label-2-more` | `#d6d4cc` | `#2e2d2a` | `--label-2` when the reader asks for more contrast |
+| `--separator` | `#262624` | `#dcdad3` | Hairlines between rows |
+| `--separator-strong` | `#42413d` | `#b5b2a9` | Outlines that have to be seen |
 
 ### Brand
 
@@ -63,11 +67,11 @@ Named after their job, as Apple names its label colours.
 | `--seal` | `#c2312a` | Primary buttons, the accent tile in a section. White text on it is 5.6:1 |
 | `--seal-hover`, `--seal-press` | `#a92a24`, `#8f231e` | Pointer and press states |
 | `--seal-deep` | `#7d1e19` | Code wells inside a seal tile |
-| `--seal-text` | `#e0574d` | Red text on the dark ground, 4.97:1. Never use `--seal` for text |
+| `--seal-text` | `#e5675d` dark, `#b02a23` light | Red text on the ground, 5.6:1 or more in both themes. Never use `--seal` for text |
 | `--on-seal` | `#ffffff` | Text on seal |
 | `--on-light`, `--light-hover` | `#3b0e0b`, `#f2e9e1` | The white button inside a seal tile |
-| `--gold` | `#c99a3e` | The seal's metal. Used for the Devanagari name in the footer, 7.2:1 |
-| `--brass` | `#6e5426` | A background field only, never text |
+| `--gold` | `#c99a3e` dark, `#85601c` light | The seal's metal. Used for the Devanagari name in the footer, 7.2:1 dark and 5.4:1 light |
+| `--brass` | `#6e5426` dark, `#e4d5b2` light | A background field only. Text on it is `--label`, 12:1 in the light theme |
 
 ### Trust states
 
@@ -75,10 +79,10 @@ One fill per trust level and outcome, used the same way on the home page and the
 
 | Token | Value | Meaning |
 | --- | --- | --- |
-| `--level-0` | `#2a231b` | Ask first |
-| `--level-1` | `#4a3a1c` | Supervised |
-| `--level-2` | `#24361f` | Trusted, and the verify step |
-| `--ok` | `#7fb37a` | Passed or allowed, as text and meter fill |
+| `--level-0` | `#232321` dark, `#ebeae5` light | Ask first |
+| `--level-1` | `#3d3420` dark, `#f0e3c4` light | Supervised |
+| `--level-2` | `#213422` dark, `#d7e9d3` light | Trusted, and the verify step |
+| `--ok` | `#86b981` dark, `#2f6b2b` light | Passed or allowed, as text and meter fill |
 | `--ok-fill` | `#3f6b3c` | The stamp on an allowed receipt |
 
 Denied and refused use the seal colours, so red always means a stop.
@@ -89,9 +93,9 @@ For charts on the dashboard. The three were checked for colour-blind separation 
 
 | Token | Value | Series |
 | --- | --- | --- |
-| `--series-ran` | `#5b9bd5` | Actions that ran |
-| `--series-asked` | `#c98f2a` | Actions that asked a person |
-| `--series-refused` | `#d9473f` | Actions that were refused |
+| `--series-ran` | `#5b9bd5` dark, `#2f6fb0` light | Actions that ran |
+| `--series-asked` | `#c98f2a` dark, `#a8690c` light | Actions that asked a person |
+| `--series-refused` | `#d9473f` dark, `#c2312a` light | Actions that were refused |
 
 ## Materials
 
@@ -99,14 +103,14 @@ Glass is translucent ground with a background blur and a lift in saturation. Thr
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--glass-thin` | ground at 42% | Controls laid over content |
-| `--glass` | ground at 58% | The header, the dashboard's role switcher, the footer card |
-| `--glass-thick` | ground at 82% | Open menus, which must stay readable over anything |
-| `--glass-solid` | `#1d1914` | What every glass becomes when transparency is off |
+| `--glass-thin` | ground at 42% (50% light) | Controls laid over content |
+| `--glass` | ground at 60% (68% light) | The header, the dashboard's role switcher, the footer card |
+| `--glass-thick` | ground at 84% (88% light) | Open menus, which must stay readable over anything |
+| `--glass-solid` | `#141413` dark, `#f4f4f2` light | What every glass becomes when transparency is off |
 | `--glass-blur` | `22px` | Blur radius |
 | `--glass-saturate` | `170%` | Keeps the colour behind the glass from turning grey |
-| `--glass-edge` | warm white at 11% | The hairline outline, and the hover fill for controls on glass |
-| `--glass-edge-strong` | warm white at 32% | The outline under higher contrast |
+| `--glass-edge` | white at 10% dark, black at 8% light | The hairline outline, and the hover fill for controls on glass |
+| `--glass-edge-strong` | white at 32% dark, black at 30% light | The outline under higher contrast |
 | `--glass-sheen` | an inset 1px highlight | The lit top edge |
 
 Use the `.glass` class to apply all of it at once. It sets the fill, the blur, the outline and the lit top edge. The header adds the floating shadow itself, because it is the only glass surface that moves over content. In browsers without `backdrop-filter` it falls back to `--glass-solid`.
@@ -216,7 +220,7 @@ Tables have no outer borders. Rows are divided by `--separator` hairlines, heade
 | Setting | What changes |
 | --- | --- |
 | `prefers-reduced-transparency: reduce` | All three glass thicknesses become `--glass-solid` and the blur turns off |
-| `prefers-contrast: more` | Glass turns solid, outlines and separators use the strong values, and `--label-2` brightens to `#d6cdbf` (11.8:1) |
+| `prefers-contrast: more` | Glass turns solid, outlines and separators use the strong values, and `--label-2` takes `--label-2-more` |
 | `prefers-reduced-motion: reduce` | Every transition and animation stops, and smooth scrolling turns off |
 | `forced-colors: active` | Glass outlines use the system text colour so panels stay visible |
 | No JavaScript | Every section is visible from the start. Only the 3D stamp and the simulator need scripts |
@@ -229,7 +233,7 @@ Focus is a 3px ring in `--label` with a 3px offset on every interactive element.
 2. Use a radius token for every corner. Pick it with the concentric rule.
 3. Use glass for navigation only, never for content tiles.
 4. One seal-red primary action per view and one seal tile per board.
-5. No gradients, gradient text or decorative blobs. The ambient light is the one soft background, and it is a picture.
+5. No gradients, gradient text or decorative blobs. The ground is flat in both themes.
 6. No inline `style` attributes and no inline scripts. The site's content security policy blocks both.
 7. Check every new text colour against its surface and write the ratio next to the token.
 8. Every chart has a legend and a table view.
@@ -245,10 +249,10 @@ Focus is a 3px ring in `--label` with a 3px offset on every interactive element.
 
 | File | What it holds |
 | --- | --- |
-| `site/tokens.css` | Every token, plus the reduced transparency and higher contrast overrides |
+| `site/tokens.css` | Every token in both themes, the dark stage, plus the reduced transparency and higher contrast overrides |
 | `site/styles.css` | The components and page sections for every page |
 | `site/dashboard.css` | The dashboard's components, on the same tokens |
 | `site/specimen.html`, `site/specimen.css` | The live specimen of every token and component |
-| `site/assets/ambient.webp` | The ambient light, made by `tools/logo/ambient.py` |
+| `site/theme.js` | Applies a saved light or dark choice before the page paints, and runs the header switch |
 | `tools/logo/` | The seal, the logo and the brand images |
 | `docs/design-system.md` | This page |
