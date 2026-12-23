@@ -1665,6 +1665,13 @@ receipt format; each such change is called out.</p>
 <h2 id="unreleased"><a href="https://github.com/harshitwandhare/mohar/compare/v0.4.1...HEAD">Unreleased</a><a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>mohar dashboard</code> serves the team dashboard on this machine for a team's own log (#315). It reads
+  the newest 1,000 receipts and every trust standing from the daemon, checks each receipt's signature
+  against the log's public key, and serves the site's page under the site's Content-Security-Policy,
+  loopback only, with requests from any other Host refused. The page names the log and the newest
+  receipt it shows, gives each reviewer the <code>mohar approve</code> command for every open question, and shows
+  an error with no figures when the daemon is down. <code>/v1/trust</code> now reports each capability's <code>risk</code>,
+  <code>reversible</code> and <code>ceiling</code>, and <code>/v1/receipts</code> takes a <code>limit</code> up to 1,000.</li>
 <li>A test that keeps the docs in plain sentences: it fails on an em-dash, a semicolon joining two
   sentences, a bold-label bullet or a stock marketing word in any markdown the docs site shows. The docs,
   the README and the site copy were rewritten to pass it. Receipt spec 1.12.2 is that rewording only, with

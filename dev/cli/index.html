@@ -568,6 +568,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mohar-dashboard-addr-hostport-daemon-url" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mohar dashboard [--addr &lt;host:port&gt;] [--daemon &lt;url&gt;]
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mohar-approve-seq-by-id-yes-daemon-url-and-mohar-refuse-wrong" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1387,6 +1398,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mohar-dashboard-addr-hostport-daemon-url" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mohar dashboard [--addr &lt;host:port&gt;] [--daemon &lt;url&gt;]
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mohar-approve-seq-by-id-yes-daemon-url-and-mohar-refuse-wrong" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1653,8 +1675,9 @@ from the log on start.</p>
 <p>Two endpoints only read, for pages such as <code>mohar dashboard</code>. Like the rest they take a POST with a JSON
 body. A browser asks the daemon before a page on another site may send one, the daemon refuses that
 check, and the request is never sent.</p>
-<p><code>/v1/trust</code> reports every agent and capability on record at the moment <code>at</code>. <code>level</code> is the level a
-decision would be made at now. <code>passed</code> and <code>failed</code> count verified outcomes, <code>evidence</code> is the same
+<p><code>/v1/trust</code> reports every agent and capability on record at the moment <code>at</code>. <code>risk</code>, <code>reversible</code> and
+<code>ceiling</code> come from the policy, so a page can tell a read that runs at every level from a capability
+still to be earned. <code>level</code> is the level a decision would be made at now. <code>passed</code> and <code>failed</code> count verified outcomes, <code>evidence</code> is the same
 outcomes weighted by age (half weight after 30 days) and <code>lower_bound</code> is the Wilson bound over them.
 <code>since</code> is when the current level began and <code>days_at_level</code> how long ago that was. Both are null for a
 record that has never moved. <code>latest</code> is the last verified outcome (<code>at</code>, <code>passed</code>, <code>verifier</code>).
@@ -1668,7 +1691,7 @@ decision, and replay of the log puts it at that decision's time, so a restarted 
 figures.</p>
 <p><code>/v1/receipts</code> returns receipts from the live log in order, each with its <code>hash</code>, so a page can check
 that every <code>prev</code> matches the hash before it and follow the log from the last <code>seq</code> it saw. With <code>after</code>
-it returns the receipts after that <code>seq</code>, and without it the latest ones. <code>limit</code> is 1 to 500 and
+it returns the receipts after that <code>seq</code>, and without it the latest ones. <code>limit</code> is 1 to 1,000 and
 defaults to 100. The daemon keeps the newest 1,000 receipts in memory. <code>oldest</code> is the first of those,
 and <code>gap</code> is true when receipts after <code>after</code> are older than that and have to be read from the log
 itself. Both endpoints give <code>log</code>, the number of receipts and the hash of the last one, so a page can
@@ -1912,6 +1935,23 @@ person over the 23 hours before, so it shows up before the budget runs out. All 
 config edits, read-only shell commands, pushes to a branch and to the default branch.</p>
 <p>After a crash, decisions without an outcome are rebuilt from the log on the next start and can still be
 given one by <code>receipt_seq</code>. <code>call_id</code>s live only for the life of the process.</p>
+<h2 id="mohar-dashboard-addr-hostport-daemon-url"><code>mohar dashboard [--addr &lt;host:port&gt;] [--daemon &lt;url&gt;]</code><a class="headerlink" href="#mohar-dashboard-addr-hostport-daemon-url" title="Permanent link">&para;</a></h2>
+<p>Serves the team dashboard for the log in <code>--dir</code>, on <code>127.0.0.1:7879</code> unless <code>--addr</code> says otherwise,
+and reads it through the daemon at <code>--daemon</code> (default <code>http://127.0.0.1:7878</code>). The page, its
+stylesheets and script are built into the binary and run under the same Content-Security-Policy as the
+site. The page loads nothing from another host.</p>
+<p>The page asks <code>GET /api/log</code>. The dashboard then asks the daemon for its newest 1,000 receipts and for
+<code>/v1/trust</code>, checks each receipt's signature against the log's <code>public.key</code> and each link of the chain
+between them, and answers with the receipts in canonical form, so the page can check the chain again
+by hashing each line. The answer names the log directory, the daemon, the public key, the number of
+receipts in the log and the newest hash. If the daemon doesn't answer, answers with an error, or sends a
+receipt that doesn't verify, <code>/api/log</code> answers 502 with a sentence saying so, and the page shows that
+sentence and no figures.</p>
+<p>Only loopback addresses are accepted. Requests must use GET and carry a <code>Host</code> header naming the
+dashboard's own address (<code>127.0.0.1:&lt;port&gt;</code> or <code>localhost:&lt;port&gt;</code>). Any other host is refused with 403,
+so a page on another site can't read the log by pointing a name of its own at 127.0.0.1. Teams and
+names come from the people directory in a later release. Until then the views show agent and person
+ids as the log holds them.</p>
 <h2 id="mohar-approve-seq-by-id-yes-daemon-url-and-mohar-refuse-wrong"><code>mohar approve &lt;seq&gt; --by &lt;id&gt; [--yes] [--daemon &lt;url&gt;]</code> and <code>mohar refuse ... [--wrong]</code><a class="headerlink" href="#mohar-approve-seq-by-id-yes-daemon-url-and-mohar-refuse-wrong" title="Permanent link">&para;</a></h2>
 <p>Answer an escalation as one of the people it was routed to. The command reads it from the daemon
 (<code>/v1/escalation</code>, which changes nothing) and prints the agent, the exact action, its SHA-256, who was
