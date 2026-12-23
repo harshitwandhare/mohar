@@ -9,6 +9,13 @@ receipt format; each such change is called out.
 
 ### Added
 
+- `mohar dashboard` serves the team dashboard on this machine for a team's own log (#315). It reads
+  the newest 1,000 receipts and every trust standing from the daemon, checks each receipt's signature
+  against the log's public key, and serves the site's page under the site's Content-Security-Policy,
+  loopback only, with requests from any other Host refused. The page names the log and the newest
+  receipt it shows, gives each reviewer the `mohar approve` command for every open question, and shows
+  an error with no figures when the daemon is down. `/v1/trust` now reports each capability's `risk`,
+  `reversible` and `ceiling`, and `/v1/receipts` takes a `limit` up to 1,000.
 - A test that keeps the docs in plain sentences: it fails on an em-dash, a semicolon joining two
   sentences, a bold-label bullet or a stock marketing word in any markdown the docs site shows. The docs,
   the README and the site copy were rewritten to pass it. Receipt spec 1.12.2 is that rewording only, with

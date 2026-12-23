@@ -3,8 +3,9 @@
 .dash-head { margin: 56px 0 32px; }
 .dash-head h1 { font-size: var(--s-heading); line-height: 1.02; letter-spacing: -0.03em; margin: 0 0 20px; max-width: 18ch; }
 .dash-head .lede { max-width: 62ch; margin: 0 0 20px; }
-.sample-flag { max-width: 62ch; margin: 0; padding: 16px 20px; background: var(--surface-2); border-radius: var(--r-md); }
+.sample-flag, .live-flag { max-width: 62ch; margin: 0; padding: 16px 20px; background: var(--surface-2); border-radius: var(--r-md); }
 .sample-flag strong { color: var(--label); }
+.live-flag { max-width: 80ch; overflow-wrap: anywhere; }
 
 .dash-status { padding: 0 var(--edge); margin: 0 0 32px; font-size: var(--s-small); color: var(--label-2); min-height: 1.5em; }
 
@@ -37,6 +38,7 @@
 .lv-0 { background: var(--level-0); }
 .lv-1 { background: var(--level-1); }
 .lv-2 { background: var(--level-2); }
+.none { color: var(--label-2); font-size: var(--s-small); white-space: nowrap; }
 .grid-table .team th { padding-top: 24px; color: var(--label-2); font-weight: 500; }
 
 .fine { color: var(--label-2); font-size: var(--s-small); max-width: 70ch; margin: 16px 0 0; }
@@ -52,6 +54,7 @@
 .q-head { font-weight: 500; }
 .q-target { margin: 0; padding: 12px 14px; background: var(--ground); border-radius: var(--r-sm); font-size: var(--s-small); white-space: pre-wrap; overflow-wrap: anywhere; }
 .q-record { color: var(--label-2); font-size: var(--s-small); }
+.q-cmd { margin-top: auto; }
 .q-act { display: flex; gap: var(--gap-tile); margin-top: auto; }
 
 .chart { margin: 0; }
@@ -97,3 +100,5 @@
   .caps-table th, .caps-table td { padding: 0; }
   .caps-table .next { grid-column: 1 / -1; min-width: 0; }
 }
+/* With nothing to show, the page hides its tabs; their display rule would otherwise win over [hidden]. */
+.roles[hidden] { display: none; }

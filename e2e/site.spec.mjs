@@ -1043,6 +1043,136 @@ test('the dashboard tabs follow the keyboard pattern for tabs', async ({ page })
   await expect(dev).toHaveAttribute('aria-selected', 'true');
 });
 
+// `mohar dashboard`: the same page on a team's own log. The fixture is the page and the /api/log answer
+// that a real daemon and dashboard gave in crates/mohar-cli/tests/dashboard.rs, which also checks that
+// the committed copies are still what they serve. Every figure is worked out again here from it.
+const liveApi = () => JSON.parse(readFileSync('e2e/fixtures/dashboard-live.json', 'utf8'));
+const liveData = () => {
+  const api = liveApi();
+  const log = api.receipts.map(l => JSON.parse(l));
+  const decisions = log.filter(r => !r.person && !r.verification);
+  const answers = log.filter(r => r.person);
+  const answered = r => answers.some(a => a.seq > r.seq && a.agent.id === r.agent.id && a.action.args_sha256 === r.action.args_sha256);
+  const open = decisions.filter(r => r.decision.result === 'escalate' && !answered(r));
+  const standing = (agent, cap) => api.trust.find(t => t.agent === agent && t.capability === cap);
+  return { api, log, decisions, open, standing };
+};
+const siteCsp = JSON.parse(readFileSync('vercel.json', 'utf8')).headers[0].headers.find(h => h.key === 'Content-Security-Policy').value;
+const openLive = async (page, api) => {
+  await page.route('**/live.html', route => route.fulfill({
+    body: readFileSync('e2e/fixtures/dashboard-live.html', 'utf8'),
+    contentType: 'text/html; charset=utf-8',
+    headers: { 'Content-Security-Policy': siteCsp },
+  }));
+  await page.route('**/api/log', route => route.fulfill(api ?? { body: readFileSync('e2e/fixtures/dashboard-live.json', 'utf8'), contentType: 'application/json' }));
+  await page.goto('/live.html');
+};
+const liveReady = async (page, api) => { await openLive(page, api); await page.waitForSelector('body[data-ready=true]'); };
+
+test('mohar dashboard names the log and the last receipt it shows, and loads nothing from elsewhere', async ({ page, baseURL, browserName }) => {
+  const s = liveData();
+  const origins = new Set();
+  const errors = [];
+  page.on('request', r => origins.add(new URL(r.url()).origin));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
+  await liveReady(page);
+  await page.waitForLoadState('networkidle');
+  expect([...origins]).toEqual([new URL(baseURL).origin]);
+  // WebKit logs this twice next to the page's two <select> pickers on the sample page as well; nothing
+  // on the page is unstyled by it. Any other error still fails.
+  const webkitSelect = e => browserName === 'webkit' && e.startsWith('Refused to apply a stylesheet because its hash');
+  expect(errors.filter(e => !webkitSelect(e))).toEqual([]);
+  const flag = page.locator('#live-flag');
+  await expect(flag).toContainText(s.api.dir);
+  await expect(flag).toContainText(s.api.log.head);
+  await expect(flag).toContainText(`Receipts 0 to ${s.log.length - 1} of ${s.api.log.receipts}`);
+  await expect(page.locator('.sample-flag')).toHaveCount(0);
+  await expect(page.locator('#dash-status')).toHaveText(new RegExp(`^Showing ${s.log.length} receipts from your log`));
+});
+
+test('mohar dashboard shows each agent at the level the daemon reports, and reads as read-only what is', async ({ page }) => {
+  const s = liveData();
+  await liveReady(page);
+  const agent = 'agent:claude-code/docs-writer';
+  await page.locator('#dev-who').selectOption(agent);
+  const caps = [...new Set(s.log.filter(r => !r.person && r.agent.id === agent).map(r => r.action.capability))];
+  const rows = page.locator('#dev-caps tbody tr');
+  await expect(rows).toHaveCount(caps.length);
+  for (const cap of caps) {
+    const st = s.standing(agent, cap);
+    await expect(rows.filter({ hasText: cap }).locator('.lv'), cap).toHaveText(['Ask first', 'Supervised', 'Trusted'][st.level]);
+  }
+  const read = s.standing(agent, 'fs.read');
+  expect(read.risk).toBe('none');
+  await expect(rows.filter({ hasText: 'fs.read' }).locator('.meter')).toHaveCount(0);
+  await expect(rows.filter({ hasText: 'fs.read' })).toContainText('Read-only: runs at every level.');
+  const docs = s.standing(agent, 'fs.edit.docs');
+  await expect(rows.filter({ hasText: 'fs.edit.docs' })).toContainText(`${docs.remediation.passes_left} more ${docs.remediation.verifier} passes`);
+  await expect(rows.filter({ hasText: 'fs.edit.docs' })).toContainText(`lower bound ${docs.lower_bound.toFixed(2)} of ${docs.next.lower_bound.toFixed(2)}`);
+  await expect(page.locator('#dev-note')).toContainText('come from the daemon');
+});
+
+test('mohar dashboard lists each person\'s open questions with the command that answers them', async ({ page }) => {
+  const s = liveData();
+  await liveReady(page);
+  await page.getByRole('tab', { name: 'Reviewer' }).click();
+  const me = 'user:owner-1';
+  await page.locator('#rev-who').selectOption(me);
+  const mine = s.open.filter(r => r.decision.to.includes(me));
+  expect(mine.length).toBeGreaterThan(0);
+  await expect(page.locator('#rev-queue .q')).toHaveCount(mine.length);
+  await expect(page.locator('#rev-queue').getByRole('button')).toHaveCount(0);
+  for (const r of mine) await expect(page.locator('#rev-queue')).toContainText(`mohar approve ${r.seq} --by ${me}`);
+});
+
+test('mohar dashboard counts the manager\'s figures from the log and the grid from the daemon', async ({ page }) => {
+  const s = liveData();
+  await liveReady(page);
+  await page.getByRole('tab', { name: 'Engineering manager' }).click();
+  const asks = s.decisions.filter(r => r.decision.result === 'escalate').length;
+  await expect(statValue(page, 'view-mgr', 'per 1,000 actions')).toHaveText(Math.round(asks / s.decisions.length * 1000).toLocaleString('en-GB'));
+  await expect(statValue(page, 'view-mgr', 'stopped by a gate')).toHaveText(String(s.decisions.filter(r => r.decision.by === 'gate' && r.decision.result !== 'allow').length));
+  await expect(statValue(page, 'view-mgr', 'refused by a person')).toHaveText(String(s.log.filter(r => r.person && r.person.act === 'refuse').length));
+  const cols = await page.locator('#mgr-grid thead th code').allTextContents();
+  expect(cols).not.toContain('fs.read');
+  for (const agent of new Set(s.log.map(r => r.agent.id))) {
+    const row = page.locator('#mgr-grid tbody tr').filter({ has: page.getByRole('rowheader', { name: agent, exact: true }) });
+    const want = cols.map(c => { const st = s.standing(agent, c); return st ? ['Ask first', 'Supervised', 'Trusted'][st.level] : 'No record'; });
+    await expect(row.locator('td'), agent).toHaveText(want);
+  }
+});
+
+test('mohar dashboard checks the chain it was given and names a broken receipt', async ({ page }) => {
+  const s = liveData();
+  await liveReady(page);
+  await page.getByRole('tab', { name: 'Project lead' }).click();
+  await expect(statValue(page, 'view-lead', 'chain checked')).toHaveText('Intact');
+  await expect(page.locator('#lead-a12')).toContainText(`numbered 0 to ${s.log.length - 1}`);
+  const api = liveApi();
+  api.receipts[6] = api.receipts[6].replace('docs/', 'dogs/');
+  await page.unrouteAll();
+  await liveReady(page, { body: JSON.stringify(api), contentType: 'application/json' });
+  await page.getByRole('tab', { name: 'Project lead' }).click();
+  await expect(statValue(page, 'view-lead', 'does not match')).toHaveText('Broken at 7');
+});
+
+test('mohar dashboard shows the daemon\'s error, and no figures, when the daemon is down', async ({ page }) => {
+  const error = 'The daemon at http://127.0.0.1:7878 did not answer (Connection refused). Start it with mohar daemon in the project; nothing is shown until it answers.';
+  await openLive(page, { status: 502, body: JSON.stringify({ error }), contentType: 'application/json' });
+  await page.waitForSelector('body[data-ready=error]');
+  await expect(page.locator('#dash-status')).toHaveText(error);
+  await expect(page.locator('.stat')).toHaveCount(0);
+  await expect(page.getByRole('tablist')).toBeHidden();
+  await expect(page.locator('#view-dev')).toBeHidden();
+  // An empty log says so, too.
+  const empty = { ...liveApi(), receipts: [], trust: [], log: { receipts: 0, head: null } };
+  await page.unrouteAll();
+  await openLive(page, { body: JSON.stringify(empty), contentType: 'application/json' });
+  await page.waitForSelector('body[data-ready=error]');
+  await expect(page.locator('#dash-status')).toContainText('has no receipts yet');
+});
+
 // ---- Design system (docs/design-system.md) ----
 const sheets = ['site/styles.css', 'site/dashboard.css', 'site/specimen.css'];
 const stripComments = css => css.replace(/\/\*[\s\S]*?\*\//g, '');

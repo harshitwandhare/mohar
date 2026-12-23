@@ -84,6 +84,26 @@ escalations go to them instead, and they answer with `mohar approve <seq> --by <
 [integrations page](integrations.md) covers team setup through managed settings, where users can't
 switch the hooks off.
 
+## Open the team dashboard
+
+With the daemon running, start the dashboard from the same project in a second terminal:
+
+```bash
+mohar dashboard
+# listening on http://127.0.0.1:7879/
+```
+
+Open that address in a browser. It shows your own log through four views, the same ones the
+[sample dashboard](https://mohar-liard.vercel.app/dashboard.html) shows on made-up data. A developer
+sees what an agent has earned, a reviewer sees what is waiting on them with the command that answers
+it, a manager sees asks per 1,000 actions and levels by agent, and a project lead sees the chain
+checked. The page names the log directory and the hash of the newest receipt it shows.
+
+The dashboard listens on this machine only and loads nothing from the internet. Before it shows
+anything, it checks every receipt's signature against `.mohar/public.key`. If the daemon is down, or
+hands over receipts that don't verify, the page says so and shows no figures. It reads the newest 1,000
+receipts the daemon keeps in memory. `mohar verify` checks the whole log.
+
 ## See it catch tampering
 
 Change any receipt in `.mohar/receipts.jsonl`, for example `"allow"` to `"deny"`, and run

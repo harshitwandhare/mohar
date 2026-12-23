@@ -18,6 +18,9 @@ pub(crate) const MAX_STDIN: u64 = 8 * 1024 * 1024;
 const DAEMON_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the hook waits for a task's tests, matching the hook timeout in hooks.json.
 const VERIFY_TIMEOUT: Duration = Duration::from_secs(890);
+/// Longest answer read from the daemon, and the longest a page of receipts may be.
+const ANSWER_BYTES: u64 = 1024 * 1024;
+const LARGE_ANSWER_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Run the hook. Returns the text for stdout; the process always exits 0 so Claude Code reads it.
 pub fn claude_code(daemon: &str, input: &mut dyn Read) -> String {
@@ -217,7 +220,7 @@ pub(crate) fn task_done(daemon: &str, p: &Value, agent: &str) {
         return;
     };
     let req = json!({ "agent": agent, "task": task });
-    match post_waiting(daemon, "/v1/verify", &req, VERIFY_TIMEOUT) {
+    match post_waiting(daemon, "/v1/verify", &req, VERIFY_TIMEOUT, ANSWER_BYTES) {
         Ok((200, body)) => {
             if let Some(r) = body["result"].as_str() {
                 eprintln!("mohar: verified {} actions: {r}", body["verified"]);
@@ -318,7 +321,12 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// POST JSON to the daemon. Only loopback addresses are accepted, so the hook never sends tool
 /// arguments off the machine.
 pub(crate) fn post(daemon: &str, path: &str, body: &Value) -> Result<(u16, Value), String> {
-    post_waiting(daemon, path, body, DAEMON_TIMEOUT)
+    post_waiting(daemon, path, body, DAEMON_TIMEOUT, ANSWER_BYTES)
+}
+
+/// [`post`] for answers that can run long, such as a page of receipts.
+pub(crate) fn post_large(daemon: &str, path: &str, body: &Value) -> Result<(u16, Value), String> {
+    post_waiting(daemon, path, body, DAEMON_TIMEOUT, LARGE_ANSWER_BYTES)
 }
 
 fn post_waiting(
@@ -326,6 +334,7 @@ fn post_waiting(
     path: &str,
     body: &Value,
     wait: Duration,
+    cap: u64,
 ) -> Result<(u16, Value), String> {
     let hostport = daemon
         .strip_prefix("http://")
@@ -351,9 +360,12 @@ fn post_waiting(
     )
     .map_err(|e| e.to_string())?;
     let mut raw = Vec::new();
-    s.take(1024 * 1024)
+    s.take(cap.saturating_add(1))
         .read_to_end(&mut raw)
         .map_err(|e| e.to_string())?;
+    if raw.len() as u64 > cap {
+        return Err(format!("answer longer than {cap} bytes"));
+    }
     let raw = String::from_utf8(raw).map_err(|_| "answer is not UTF-8".to_string())?;
     let (head, body) = raw.split_once("\r\n\r\n").ok_or("malformed answer")?;
     let status = head
