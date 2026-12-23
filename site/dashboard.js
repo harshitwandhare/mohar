@@ -1,21 +1,26 @@
 // The team dashboard: four views of one receipt log, computed here from the receipts alone, plus the
 // directory that names who is behind each pseudonym (the same split `people.directory` makes).
+// On the site it reads a sample log. Served by `mohar dashboard` (body data-source="live") it reads
+// the team's own log through `api/log`, with trust standings as the daemon reports them.
 'use strict';
 (async () => {
   const $ = id => document.getElementById(id);
   const status = $('dash-status');
+  const live = document.body.dataset.source === 'live';
   const DAY = 864e5;
   const LEVELS = ['Ask first', 'Supervised', 'Trusted'];
   // What each level asks for before the next one: verified outcomes, Wilson lower bound, days at the level.
   const BAR = [{ n: 10, lb: 0.80, days: 7 }, { n: 30, lb: 0.95, days: 7 }];
-  const GATED = { 'git.push.main': 'Gate: a person always pushes to main.' };
-  const HIGH = { 'db.migrate.prod': 'High risk and irreversible: always asks the database owner.' };
-  const NONE = { 'fs.read': 'Read-only: runs at every level.' };
+  // The sample's policy. A live log takes all of this from the daemon's standings instead.
+  const GATED = live ? {} : { 'git.push.main': 'Gate: a person always pushes to main.' };
+  const HIGH = live ? {} : { 'db.migrate.prod': 'High risk and irreversible: always asks the database owner.' };
+  const NONE = live ? {} : { 'fs.read': 'Read-only: runs at every level.' };
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const num = n => n.toLocaleString('en-GB');
   const pct = x => `${Math.round(x * 100)}%`;
   const when = ts => new Date(ts).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+  const day = ts => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const wilson = (pass, n) => {
     if (!n) return 0;
     const z = 1.96, p = pass / n;
@@ -23,31 +28,56 @@
   };
   const stat = (box, value, label) => { const s = el('div', 'stat'); s.append(el('p', 'stat-v', value), el('p', 'stat-l', label)); box.append(s); };
   const chip = level => el('span', `lv lv-${level}`, LEVELS[level]);
+  // Nothing to show: say why, and leave no empty views or figures behind.
+  const stop = msg => {
+    status.textContent = msg;
+    for (const v of document.querySelectorAll('.view, .roles')) v.hidden = true;
+    document.body.dataset.ready = 'error';
+  };
 
-  let text, dir;
+  let lines, dir, meta = null;
   try {
-    [text, dir] = await Promise.all([
-      fetch('assets/dashboard/receipts.jsonl').then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }),
-      fetch('assets/dashboard/directory.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
-    ]);
+    if (live) {
+      const r = await fetch('api/log', { cache: 'no-store' });
+      meta = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(meta.error || `mohar dashboard answered ${r.status}.`);
+      lines = meta.receipts;
+    } else {
+      let text;
+      [text, dir] = await Promise.all([
+        fetch('assets/dashboard/receipts.jsonl').then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }),
+        fetch('assets/dashboard/directory.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+      ]);
+      lines = text.trim().split('\n');
+    }
   } catch (e) {
-    status.textContent = `The sample log didn't load (${e.message}), so there is nothing to show.`;
+    stop(live ? e.message : `The sample log didn't load (${e.message}), so there is nothing to show.`);
     return;
   }
-  const lines = text.trim().split('\n');
+  if (!lines.length) {
+    stop(`The log in ${meta.dir} has no receipts yet. Run an agent through the hook, then reload this page.`);
+    return;
+  }
   const log = lines.map(l => JSON.parse(l));
-  const person = id => dir.people.find(p => p.id === id);
+  if (live) {
+    // Receipts name ids only. Until a people directory names them (issue 316), each id stands for itself.
+    const ids = new Set();
+    for (const r of log) for (const id of [...(r.decision.to || []), r.person && r.person.by, r.verification && r.verification.reviewer]) if (id) ids.add(id);
+    dir = { people: [...ids].sort().map(id => ({ id, name: id, role: 'Person' })), agents: [], budget_per_hour: null };
+  }
+  const person = id => dir.people.find(p => p.id === id) || { id, name: id, role: 'Person' };
   const ownerOf = new Map(dir.agents.map(a => [a.id, person(a.runs_for)]));
   const agentOf = new Map(dir.agents.map(a => [a.runs_for, a.id]));
+  const agentName = id => (ownerOf.has(id) ? `${ownerOf.get(id).name}'s agent` : id);
   const end = Date.parse(log[log.length - 1].ts);
+  const first = log[0].seq, last = log[log.length - 1].seq;
+  const standing = new Map((live ? meta.trust : []).map(t => [`${t.agent}|${t.capability}`, t]));
 
   // One pass over the log.
   const decisions = log.filter(r => !r.person && !r.verification);
   const outcomes = log.filter(r => r.verification);
   const answers = log.filter(r => r.person && (r.person.act === 'approve' || r.person.act === 'refuse'));
   const key = r => `${r.agent.id}|${r.action.args_sha256}`;
-  const answeredAt = new Map();
-  for (const a of answers) answeredAt.set(key(a), a);
   const cell = new Map(); // agent|capability -> { level, since, pass, n }
   for (const r of log) {
     if (r.person) continue;
@@ -57,10 +87,29 @@
     if (r.verification) { c.n++; if (r.verification.result === 'pass') c.pass++; continue; }
     if (r.decision.by === 'score' && r.decision.level !== c.level) { c.level = r.decision.level; c.since = Date.parse(r.ts); }
   }
+  // On a live log the daemon's standing is the record: the level now, and every verified outcome it
+  // holds, weighted by age, not only those in the receipts shown here.
+  for (const c of cell.values()) {
+    const s = standing.get(`${c.agent}|${c.cap}`);
+    if (s) Object.assign(c, { level: s.level, pass: s.passed, n: s.passed + s.failed });
+  }
   const capsOf = agent => [...cell.values()].filter(c => c.agent === agent);
   const open = decisions.filter(r => r.decision.result === 'escalate' && !answers.some(a => key(a) === key(r) && a.seq > r.seq));
 
+  const liveNext = c => {
+    const s = standing.get(`${c.agent}|${c.cap}`);
+    if (!s) return 'The daemon holds no trust record for this yet.';
+    if (s.suspended) return 'Suspended: every capability asks first until a person lifts it.';
+    if (s.risk === 'none') return 'Read-only: runs at every level.';
+    if (!s.next) return s.level >= 2 ? 'Top level.' : 'No level above this one for this capability under the policy.';
+    const n = s.next;
+    const parts = [`${(+Math.min(s.evidence, n.outcomes).toFixed(1)).toLocaleString('en-GB')} of ${n.outcomes} verified outcomes, weighted by age`, `lower bound ${s.lower_bound.toFixed(2)} of ${n.lower_bound.toFixed(2)}`];
+    if (n.waiting_on.includes('days_at_level') || n.waiting_on.includes('quiet_after_serious')) parts.push(`not before ${day(n.not_before * 1000)}`);
+    if (s.remediation) parts.unshift(`${s.remediation.passes_left} more ${s.remediation.verifier} passes to clear a failure`);
+    return parts;
+  };
   const toNext = c => {
+    if (live) return liveNext(c);
     if (GATED[c.cap]) return GATED[c.cap];
     if (HIGH[c.cap]) return HIGH[c.cap];
     if (NONE[c.cap]) return NONE[c.cap];
@@ -70,27 +119,40 @@
     return [`${Math.min(c.n, bar.n)} of ${bar.n} verified outcomes`, `lower bound ${lb.toFixed(2)} of ${bar.lb.toFixed(2)}`, `${Math.min(days, bar.days)} of ${bar.days} days`];
   };
   const progress = c => {
+    if (live) {
+      const s = standing.get(`${c.agent}|${c.cap}`);
+      if (!s || !s.next || s.suspended || s.risk === 'none') return null;
+      const n = s.next, wait = Math.max(0, n.not_before - meta.at) / (7 * 86400);
+      return Math.max(0, Math.min(s.evidence / n.outcomes, s.lower_bound / n.lower_bound, 1 - wait, 1));
+    }
     const bar = BAR[c.level];
     if (!bar || GATED[c.cap] || HIGH[c.cap] || NONE[c.cap]) return null;
     const lb = wilson(c.pass, c.n), days = (end - c.since) / DAY;
     return Math.min(c.n / bar.n, lb / bar.lb, days / bar.days, 1);
   };
 
-  // Developer.
+  // Developer. On a live log the choice is the agent itself, since no directory says who runs it.
   const devWho = $('dev-who');
-  for (const p of dir.people.filter(p => agentOf.has(p.id))) devWho.append(new Option(`${p.name}, ${p.role.toLowerCase()}`, p.id));
-  devWho.value = dir.people.find(p => p.role === 'Intern').id;
+  if (live) {
+    devWho.parentElement.firstChild.textContent = 'Agent ';
+    for (const a of [...new Set(log.map(r => r.agent.id))].sort()) devWho.append(new Option(a, a));
+  } else {
+    for (const p of dir.people.filter(p => agentOf.has(p.id))) devWho.append(new Option(`${p.name}, ${p.role.toLowerCase()}`, p.id));
+    devWho.value = dir.people.find(p => p.role === 'Intern').id;
+  }
   const renderDev = () => {
-    const agent = agentOf.get(devWho.value);
+    const agent = live ? devWho.value : agentOf.get(devWho.value);
     const mine = decisions.filter(r => r.agent.id === agent);
     const week = mine.filter(r => Date.parse(r.ts) > end - 7 * DAY);
     const box = $('dev-stats'); box.replaceChildren();
     stat(box, num(week.length), 'decisions this week');
-    stat(box, pct(week.filter(r => r.decision.result === 'allow' && r.decision.by === 'score').length / (week.length || 1)), 'ran without asking');
+    // Allowed on the agent's own record, or by a rule that lets read-only work run at every level.
+    stat(box, pct(week.filter(r => r.decision.result === 'allow' && (r.decision.by === 'score' || r.decision.by === 'gate')).length / (week.length || 1)), 'ran without asking');
     stat(box, num(week.filter(r => r.decision.result === 'escalate').length), 'went to a person');
     stat(box, num(capsOf(agent).filter(c => c.level > 0).length), 'capabilities earned');
     const body = $('dev-caps').tBodies[0]; body.replaceChildren();
-    const order = c => (GATED[c.cap] ? 3 : HIGH[c.cap] ? 2 : NONE[c.cap] ? 1 : 0) * 10 - c.level;
+    const risk = c => (standing.get(`${c.agent}|${c.cap}`) || {}).risk;
+    const order = c => (GATED[c.cap] ? 3 : HIGH[c.cap] ? 2 : NONE[c.cap] || risk(c) === 'none' ? 1 : 0) * 10 - c.level;
     for (const c of capsOf(agent).sort((a, b) => order(a) - order(b) || a.cap.localeCompare(b.cap))) {
       const tr = el('tr');
       const th = el('th'); th.scope = 'row'; th.append(el('code', null, c.cap));
@@ -122,29 +184,38 @@
   // Reviewer.
   const revWho = $('rev-who');
   const reviewers = dir.people.filter(p => decisions.some(r => r.decision.to && r.decision.to.includes(p.id)));
-  for (const p of reviewers) revWho.append(new Option(`${p.name}, ${p.role.toLowerCase()}`, p.id));
+  for (const p of reviewers) revWho.append(new Option(live ? p.id : `${p.name}, ${p.role.toLowerCase()}`, p.id));
+  if (live) $('dev-note').textContent = 'Levels and outcome counts come from the daemon. It fades old evidence with a 30-day half-life, which is why outcomes read as weighted.';
+  if (live) $('rev-note').textContent = 'Answer with the command under each question. The answer is written as a receipt, bound to the hash of the exact action, and shows here when you reload.';
   const done = new Set();
   const renderRev = () => {
     const me = revWho.value;
-    const asked = decisions.filter(r => r.decision.result === 'escalate' && r.decision.to.includes(me));
+    const asked = decisions.filter(r => r.decision.result === 'escalate' && (r.decision.to || []).includes(me));
     const mine = answers.filter(a => a.person.by === me);
     const waits = mine.map(a => { const q = asked.filter(r => key(r) === key(a) && r.seq < a.seq).pop(); return q ? Date.parse(a.ts) - Date.parse(q.ts) : null; }).filter(x => x != null).sort((a, b) => a - b);
     const hours = new Map();
     for (const r of asked) { const h = Math.floor(Date.parse(r.ts) / 36e5); hours.set(h, (hours.get(h) || 0) + 1); }
-    const queue = open.filter(r => r.decision.to.includes(me) && !done.has(key(r)));
+    const queue = open.filter(r => (r.decision.to || []).includes(me) && !done.has(key(r)));
     const box = $('rev-stats'); box.replaceChildren();
     stat(box, num(queue.length), 'waiting now');
     stat(box, num(mine.filter(a => Date.parse(a.ts) > end - 7 * DAY).length), 'answered this week');
     stat(box, waits.length ? `${Math.round(waits[Math.floor(waits.length / 2)] / 6e4)}\u00a0min` : 'none', 'median time to answer');
-    stat(box, `${Math.max(0, ...hours.values())} of ${dir.budget_per_hour}`, 'busiest hour against the budget');
+    const busiest = Math.max(0, ...hours.values());
+    if (dir.budget_per_hour) stat(box, `${busiest} of ${dir.budget_per_hour}`, 'busiest hour against the budget');
+    else stat(box, num(busiest), 'most questions in one hour');
     const list = $('rev-queue'); list.replaceChildren();
     for (const r of queue) {
       const c = cell.get(`${r.agent.id}|${r.action.capability}`);
       const li = el('li', 'q');
       const head = el('p', 'q-head');
-      head.append(el('code', null, r.action.capability), el('span', null, ` from ${ownerOf.get(r.agent.id).name}'s agent, ${when(Date.parse(r.ts))}`));
+      head.append(el('code', null, r.action.capability), el('span', null, ` from ${agentName(r.agent.id)}, ${when(Date.parse(r.ts))}`));
       const target = el('pre', 'q-target'); target.append(el('code', null, `${r.action.tool}(${r.action.target})`));
       const record = el('p', 'q-record', `Record on this capability: ${c.pass} passed, ${c.n - c.pass} failed. Level ${LEVELS[c.level]}.`);
+      if (live) {
+        const cmd = el('pre', 'q-target q-cmd'); cmd.append(el('code', null, `mohar approve ${r.seq} --by ${me}\nmohar refuse ${r.seq} --by ${me}`));
+        li.append(head, target, record, cmd); list.append(li);
+        continue;
+      }
       const act = el('p', 'q-act');
       for (const [label, cls] of [['Approve', 'button'], ['Refuse', 'button quiet']]) {
         const b = el('button', cls, label); b.type = 'button';
@@ -153,14 +224,15 @@
       }
       li.append(head, target, record, act); list.append(li);
     }
-    if (!queue.length) list.append(el('li', 'empty', 'Nothing waiting.'));
+    if (!queue.length) list.append(el('li', 'empty', me ? 'Nothing waiting.' : 'Nobody has been asked anything in these receipts.'));
     const sampled = $('rev-sampled'); sampled.replaceChildren();
     const team = person(me).team;
-    const picks = decisions.filter(r => r.decision.review && ownerOf.get(r.agent.id).team === team).slice(-5).reverse();
+    const picks = decisions.filter(r => r.decision.review && (!team || (ownerOf.get(r.agent.id) || {}).team === team)).slice(-5).reverse();
     for (const r of picks) {
-      const li = el('li'); li.append(el('span', 'ev-when', when(Date.parse(r.ts))), el('code', null, r.action.capability), el('span', 'ev-what', `${r.action.target}, ${ownerOf.get(r.agent.id).name}'s agent at ${LEVELS[r.decision.level]}`));
+      const li = el('li'); li.append(el('span', 'ev-when', when(Date.parse(r.ts))), el('code', null, r.action.capability), el('span', 'ev-what', `${r.action.target}, ${agentName(r.agent.id)} at ${LEVELS[r.decision.level]}`));
       sampled.append(li);
     }
+    if (live && !picks.length) sampled.append(el('li', 'empty', 'Nothing sampled in these receipts.'));
   };
   revWho.addEventListener('change', renderRev);
 
@@ -168,9 +240,9 @@
   const renderMgr = () => {
     const box = $('mgr-stats'); box.replaceChildren();
     const asks = decisions.filter(r => r.decision.result === 'escalate').length;
-    stat(box, num(Math.round(asks / decisions.length * 1000)), 'people asked per 1,000 actions, against 1,000 if every action is asked');
+    stat(box, num(Math.round(asks / (decisions.length || 1) * 1000)), 'people asked per 1,000 actions, against 1,000 if every action is asked');
     stat(box, num(outcomes.filter(r => r.verification.result === 'fail').length), 'failures caught by a verifier');
-    stat(box, num(decisions.filter(r => r.decision.by === 'gate').length), 'stopped by a gate');
+    stat(box, num(decisions.filter(r => r.decision.by === 'gate' && r.decision.result !== 'allow').length), 'stopped by a gate');
     stat(box, num(answers.filter(a => a.person.act === 'refuse').length), 'refused by a person');
     // Weekly stacked bars, Mondays in UTC.
     const monday = ts => { const d = new Date(ts); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.getTime(); };
@@ -182,9 +254,9 @@
       if (r.decision.result === 'allow') b.ran++; else if (r.decision.result === 'escalate') b.ask++; else b.ref++;
     }
     const rows = [...weeks.entries()].sort((a, b) => a[0] - b[0]);
-    const max = Math.max(...rows.map(([, b]) => b.ran + b.ask + b.ref));
+    const max = Math.max(1, ...rows.map(([, b]) => b.ran + b.ask + b.ref));
     const ns = 'http://www.w3.org/2000/svg';
-    const W = 600, H = 240, pad = 28, bw = (W - pad) / rows.length;
+    const W = 600, H = 240, pad = 28, bw = (W - pad) / Math.max(rows.length, 1);
     const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H + 24}`); svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', 'Decisions per week: most ran, a share went to a person, a few were refused. The same figures are in the table below.');
     const tip = $('mgr-tip');
@@ -201,10 +273,11 @@
         const h = b[k] / max * (H - 8);
         if (h <= 0) continue;
         const rect = document.createElementNS(ns, 'rect');
-        rect.setAttribute('x', pad + i * bw + 10); rect.setAttribute('width', bw - 20); rect.setAttribute('y', y - h); rect.setAttribute('height', Math.max(h - 2, 1)); rect.setAttribute('class', `s-${k}`);
+        const w = Math.min(bw - 20, 72);
+        rect.setAttribute('x', pad + i * bw + (bw - w) / 2); rect.setAttribute('width', w); rect.setAttribute('y', y - h); rect.setAttribute('height', Math.max(h - 2, 1)); rect.setAttribute('class', `s-${k}`);
         y -= h; g.append(rect);
       }
-      const label = new Date(w).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      const label = day(w);
       const t = document.createElementNS(ns, 'text'); t.setAttribute('x', pad + i * bw + bw / 2); t.setAttribute('y', H + 18); t.setAttribute('class', 'axis mid'); t.textContent = label;
       const hit = document.createElementNS(ns, 'rect'); hit.setAttribute('x', pad + i * bw); hit.setAttribute('width', bw); hit.setAttribute('y', 0); hit.setAttribute('height', H); hit.setAttribute('class', 'hit');
       const say = () => { tip.textContent = `Week of ${label}: ${b.ran} ran, ${b.ask} asked a person, ${b.ref} refused.`; };
@@ -216,46 +289,68 @@
     });
     $('mgr-plot').append(svg);
     tip.textContent = 'Point at a week for its figures.';
-    // Levels grid: rows are agents grouped by team, columns the capabilities that can be earned.
-    const earnable = [...new Set([...cell.values()].map(c => c.cap))].filter(c => !GATED[c] && !HIGH[c] && !NONE[c]).sort();
-    const head = el('tr'); head.append(el('th', null, 'Agent run by'));
+    // Levels grid: rows are agents grouped by team, columns the capabilities that can be earned. A live
+    // log has no teams until a directory names them, so its agents sit in one group under their ids.
+    const earnable = live
+      ? [...new Set(meta.trust.filter(t => t.risk !== 'none' && (t.next || t.level > 0)).map(t => t.capability))].sort()
+      : [...new Set([...cell.values()].map(c => c.cap))].filter(c => !GATED[c] && !HIGH[c] && !NONE[c]).sort();
+    const head = el('tr'); head.append(el('th', null, live ? 'Agent' : 'Agent run by'));
     for (const c of earnable) { const th = el('th'); th.scope = 'col'; th.append(el('code', null, c)); head.append(th); }
     $('mgr-grid').tHead.append(head);
     const body = $('mgr-grid').tBodies[0];
-    for (const team of [...new Set(dir.people.map(p => p.team))]) {
+    const groups = live
+      ? [['Not grouped by team yet', [...new Set(log.map(r => r.agent.id))].sort().map(a => [a, a])]]
+      : [...new Set(dir.people.map(p => p.team))].map(team => [team, dir.people.filter(p => p.team === team && agentOf.has(p.id)).map(p => [`${p.name}, ${p.role.toLowerCase()}`, agentOf.get(p.id)])]);
+    for (const [team, members] of groups) {
       const tr = el('tr', 'team'); const th = el('th', null, team); th.colSpan = earnable.length + 1; th.scope = 'rowgroup'; tr.append(th); body.append(tr);
-      for (const p of dir.people.filter(p => p.team === team && agentOf.has(p.id))) {
-        const row = el('tr'); const name = el('th', null, `${p.name}, ${p.role.toLowerCase()}`); name.scope = 'row'; row.append(name);
-        for (const c of earnable) { const td = el('td'); const x = cell.get(`${agentOf.get(p.id)}|${c}`); td.append(chip(x ? x.level : 0)); row.append(td); }
+      for (const [name, agent] of members) {
+        const row = el('tr'); const who = el('th', null, name); who.scope = 'row'; row.append(who);
+        for (const c of earnable) {
+          const td = el('td'); const x = live ? standing.get(`${agent}|${c}`) : cell.get(`${agent}|${c}`);
+          if (live && !x) td.append(el('span', 'none', 'No record')); else td.append(chip(x ? x.level : 0));
+          row.append(td);
+        }
         body.append(row);
       }
     }
     const fails = $('mgr-fails');
     for (const r of outcomes.filter(r => r.verification.result === 'fail').slice(-6).reverse()) {
-      const li = el('li'); li.append(el('span', 'ev-when', when(Date.parse(r.ts))), el('code', null, r.action.capability), el('span', 'ev-what', `${ownerOf.get(r.agent.id).name}'s agent, ${r.verification.kind} check on ${r.action.target}`));
+      const li = el('li'); li.append(el('span', 'ev-when', when(Date.parse(r.ts))), el('code', null, r.action.capability), el('span', 'ev-what', `${agentName(r.agent.id)}, ${r.verification.kind} check on ${r.action.target}`));
       fails.append(li);
     }
+    if (live && !fails.children.length) fails.append(el('li', 'empty', 'No failures in these receipts.'));
   };
 
-  // Project lead: the chain is checked here, receipt by receipt.
+  // Project lead: the chain is checked here, receipt by receipt. A live page starts at the first
+  // receipt it was given; mohar dashboard has already checked every signature against the log's key.
   const renderLead = async () => {
     const box = $('lead-stats'); box.replaceChildren();
     let broken = -1;
-    let prev = `sha256:${'0'.repeat(64)}`;
+    let prev = live ? log[0].prev : `sha256:${'0'.repeat(64)}`;
     const enc = new TextEncoder();
     for (let i = 0; i < lines.length; i++) {
-      if (log[i].prev !== prev || log[i].seq !== i) { broken = i; break; }
+      if (log[i].prev !== prev || log[i].seq !== first + i) { broken = first + i; break; }
       const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(lines[i])));
       prev = `sha256:${[...h].map(b => b.toString(16).padStart(2, '0')).join('')}`; // taste-skill-ignore: hex digits of a SHA-256
     }
-    stat(box, broken < 0 ? 'Intact' : `Broken at ${broken}`, broken < 0 ? `chain checked in this browser, ${num(lines.length)} receipts` : 'the first receipt that does not match the one before');
-    stat(box, new Date(log[0].ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }), 'first receipt');
+    const checked = live ? `chain checked in this browser, receipts ${num(first)} to ${num(last)}, signatures by mohar dashboard` : `chain checked in this browser, ${num(lines.length)} receipts`;
+    stat(box, broken < 0 ? 'Intact' : `Broken at ${broken}`, broken < 0 ? checked : 'the first receipt that does not match the one before');
+    stat(box, day(log[0].ts), live ? 'first receipt shown' : 'first receipt');
     stat(box, num(answers.length), 'answers by a named person');
     stat(box, num(open.length), 'questions still open');
     const asked = decisions.filter(r => r.decision.result === 'escalate').length;
-    $('lead-a12').textContent = `${num(decisions.length)} decisions and ${num(outcomes.length)} outcomes were written as they happened, numbered 0 to ${num(log.length - 1)} with no gaps, each one holding the hash of the one before.`;
-    $('lead-a14').textContent = `${num(asked)} actions went to a named person before they could run. ${num(answers.filter(a => a.person.act === 'refuse').length)} were refused. Every answer is bound to the hash of the exact action the person saw.`;
+    $('lead-a12').textContent = `${num(decisions.length)} decisions and ${num(outcomes.length)} outcomes were written as they happened, numbered ${num(first)} to ${num(last)} with no gaps, each one holding the hash of the one before.`;
+    const refused = answers.filter(a => a.person.act === 'refuse').length;
+    $('lead-a14').textContent = `${num(asked)} ${asked === 1 ? 'action' : 'actions'} went to a named person before they could run. ${num(refused)} ${refused === 1 ? 'was' : 'were'} refused. Every answer is bound to the hash of the exact action the person saw.`;
   };
+
+  // Which log and which receipt the figures stop at.
+  if (live) {
+    const flag = $('live-flag'); flag.replaceChildren();
+    const total = meta.log.receipts;
+    flag.append('Your log in ', el('code', null, meta.dir), `, read through the daemon at ${meta.daemon}. Receipts ${num(first)} to ${num(last)} of ${num(total)}. The newest hashes to `, el('code', null, meta.log.head), `. Trust as the daemon reported it at ${when(meta.at * 1000)} UTC.`);
+    if (first > 0) flag.append(' The daemon keeps the newest 1,000 receipts in memory. mohar verify checks the whole log.');
+  }
 
   // Tabs: arrow keys move between them, as the ARIA pattern asks.
   const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -278,6 +373,6 @@
 
   renderDev(); renderRev(); renderMgr();
   await renderLead();
-  status.textContent = `Showing ${num(log.length)} sample receipts, up to ${when(end)} UTC.`;
+  status.textContent = live ? `Showing ${num(log.length)} receipts from your log, up to ${when(end)} UTC.` : `Showing ${num(log.length)} sample receipts, up to ${when(end)} UTC.`;
   document.body.dataset.ready = 'true';
 })();

@@ -4364,7 +4364,7 @@ fn recent_receipts_follow_the_chain_and_bad_reads_are_refused() {
         "null",
         r#"{"after": -1}"#,
         r#"{"limit": 0}"#,
-        r#"{"limit": 501}"#,
+        r#"{"limit": 1001}"#,
         r#"{"since": 3}"#,
     ] {
         assert_eq!(post(d.port, "/v1/receipts", wrong).0, 400, "{wrong}");

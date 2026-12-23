@@ -646,8 +646,9 @@ impl<'k> ChainVerifier<'k> {
     }
 
     /// A verifier that starts after the first `count` receipts, whose last hashes to `head`: what a
-    /// signed checkpoint vouches for. The receipts before it aren't looked at.
-    pub(crate) fn resume(key: &'k VerifyingKey, count: u64, head: String) -> Self {
+    /// signed checkpoint vouches for, or the first link of a window of a log the caller reads in part.
+    /// The receipts before it aren't looked at.
+    pub fn resume(key: &'k VerifyingKey, count: u64, head: String) -> Self {
         Self {
             key,
             expected_prev: head,

@@ -200,8 +200,9 @@ Two endpoints only read, for pages such as `mohar dashboard`. Like the rest they
 body. A browser asks the daemon before a page on another site may send one, the daemon refuses that
 check, and the request is never sent.
 
-`/v1/trust` reports every agent and capability on record at the moment `at`. `level` is the level a
-decision would be made at now. `passed` and `failed` count verified outcomes, `evidence` is the same
+`/v1/trust` reports every agent and capability on record at the moment `at`. `risk`, `reversible` and
+`ceiling` come from the policy, so a page can tell a read that runs at every level from a capability
+still to be earned. `level` is the level a decision would be made at now. `passed` and `failed` count verified outcomes, `evidence` is the same
 outcomes weighted by age (half weight after 30 days) and `lower_bound` is the Wilson bound over them.
 `since` is when the current level began and `days_at_level` how long ago that was. Both are null for a
 record that has never moved. `latest` is the last verified outcome (`at`, `passed`, `verifier`).
@@ -216,7 +217,7 @@ figures.
 
 `/v1/receipts` returns receipts from the live log in order, each with its `hash`, so a page can check
 that every `prev` matches the hash before it and follow the log from the last `seq` it saw. With `after`
-it returns the receipts after that `seq`, and without it the latest ones. `limit` is 1 to 500 and
+it returns the receipts after that `seq`, and without it the latest ones. `limit` is 1 to 1,000 and
 defaults to 100. The daemon keeps the newest 1,000 receipts in memory. `oldest` is the first of those,
 and `gap` is true when receipts after `after` are older than that and have to be read from the log
 itself. Both endpoints give `log`, the number of receipts and the hash of the last one, so a page can
@@ -508,6 +509,27 @@ config edits, read-only shell commands, pushes to a branch and to the default br
 
 After a crash, decisions without an outcome are rebuilt from the log on the next start and can still be
 given one by `receipt_seq`. `call_id`s live only for the life of the process.
+
+## `mohar dashboard [--addr <host:port>] [--daemon <url>]`
+
+Serves the team dashboard for the log in `--dir`, on `127.0.0.1:7879` unless `--addr` says otherwise,
+and reads it through the daemon at `--daemon` (default `http://127.0.0.1:7878`). The page, its
+stylesheets and script are built into the binary and run under the same Content-Security-Policy as the
+site. The page loads nothing from another host.
+
+The page asks `GET /api/log`. The dashboard then asks the daemon for its newest 1,000 receipts and for
+`/v1/trust`, checks each receipt's signature against the log's `public.key` and each link of the chain
+between them, and answers with the receipts in canonical form, so the page can check the chain again
+by hashing each line. The answer names the log directory, the daemon, the public key, the number of
+receipts in the log and the newest hash. If the daemon doesn't answer, answers with an error, or sends a
+receipt that doesn't verify, `/api/log` answers 502 with a sentence saying so, and the page shows that
+sentence and no figures.
+
+Only loopback addresses are accepted. Requests must use GET and carry a `Host` header naming the
+dashboard's own address (`127.0.0.1:<port>` or `localhost:<port>`). Any other host is refused with 403,
+so a page on another site can't read the log by pointing a name of its own at 127.0.0.1. Teams and
+names come from the people directory in a later release. Until then the views show agent and person
+ids as the log holds them.
 
 ## `mohar approve <seq> --by <id> [--yes] [--daemon <url>]` and `mohar refuse ... [--wrong]`
 

@@ -4,6 +4,7 @@
 mod answer;
 mod codex;
 mod daemon;
+mod dashboard;
 mod hook;
 mod load;
 mod mcp;
@@ -104,6 +105,15 @@ enum Command {
         /// as http://127.0.0.1:4318. Off by default.
         #[arg(long)]
         otlp_endpoint: Option<String>,
+    },
+    /// Serve the team dashboard on this machine, reading the log through the daemon.
+    Dashboard {
+        /// Loopback address to listen on.
+        #[arg(long, default_value = "127.0.0.1:7879")]
+        addr: std::net::SocketAddr,
+        /// The daemon to read from.
+        #[arg(long, default_value = "http://127.0.0.1:7878")]
+        daemon: String,
     },
     /// Run as an agent host's hook: read its payload on stdin, ask the daemon, print the answer.
     Hook {
@@ -273,6 +283,26 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     segment_bytes: segment_bytes(cli.segment_mib),
                 },
             )?;
+        }
+        Command::Dashboard { addr, daemon } => {
+            let key_path = cli.dir.join("public.key");
+            let text = std::fs::read_to_string(&key_path)
+                .map_err(|e| format!("{}: {e}", key_path.display()))?;
+            let key = parse_public_key(&text)
+                .ok_or_else(|| format!("{} is not an ed25519 public key", key_path.display()))?;
+            let log_dir = std::fs::canonicalize(&cli.dir)
+                .map_err(|e| format!("{}: {e}", cli.dir.display()))?;
+            dashboard::serve(dashboard::Config {
+                addr,
+                daemon,
+                key,
+                // Windows hands back the long-path form; the page names the path a person typed.
+                log_dir: log_dir
+                    .display()
+                    .to_string()
+                    .trim_start_matches(r"\\?\")
+                    .to_string(),
+            })?;
         }
         Command::Hook {
             host: Host::ClaudeCode,

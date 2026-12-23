@@ -46,7 +46,7 @@ const APPROVAL_SECS: u64 = 3_600;
 /// Receipts the daemon keeps in memory for `/v1/receipts`, newest last.
 const RECENT: usize = 1_000;
 /// Most receipts one `/v1/receipts` answer carries, and how many it carries when the body doesn't say.
-const MAX_RECEIPTS: usize = 500;
+const MAX_RECEIPTS: usize = RECENT;
 const DEFAULT_RECEIPTS: usize = 100;
 
 pub struct Config {
@@ -1885,11 +1885,26 @@ fn shown(x: f64) -> f64 {
 }
 
 /// One agent and capability as `/v1/trust` reports it.
-fn standing_json(agent: &str, capability: &str, s: &Standing, now: u64) -> serde_json::Value {
+fn standing_json(
+    agent: &str,
+    capability: &str,
+    spec: &mohar_core::policy::Capability,
+    s: &Standing,
+    now: u64,
+) -> serde_json::Value {
     let moved = s.since > 0;
+    let risk = match spec.risk {
+        Risk::None => "none",
+        Risk::Low => "low",
+        Risk::Medium => "medium",
+        Risk::High => "high",
+    };
     json!({
         "agent": agent,
         "capability": capability,
+        "risk": risk,
+        "reversible": spec.reversible,
+        "ceiling": spec.ceiling,
         "level": s.level,
         "suspended": s.suspended,
         "passed": s.passed,
@@ -1936,7 +1951,7 @@ fn trust(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
         .map(|(agent, capability)| {
             let spec = state.policy.spec(capability);
             let s = inner.ledger.standing(agent, capability, &spec, now);
-            standing_json(agent, capability, &s, now)
+            standing_json(agent, capability, &spec, &s, now)
         })
         .collect();
     (
@@ -1963,7 +1978,7 @@ fn receipts(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
     };
     let limit = req.limit.unwrap_or(DEFAULT_RECEIPTS);
     if !(1..=MAX_RECEIPTS).contains(&limit) {
-        return bad("limit must be between 1 and 500");
+        return bad("limit must be between 1 and 1000");
     }
     let inner = match lock(state) {
         Ok(g) => g,

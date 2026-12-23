@@ -39,7 +39,7 @@
   <section class="dash-head">
     <h1>One log, every role</h1>
     <p class="lede">An intern sees what their agent has earned, and a reviewer sees what is waiting on them. A manager sees where trust is growing and where it broke, and the project lead checks whether the record holds up. Every figure below is computed in your browser from one receipt log.</p>
-    <p class="sample-flag"><strong>Sample data.</strong> Eight made-up people and six agents over six weeks, written by <a href="https://github.com/harshitwandhare/mohar/blob/main/tools/dashboard/sample.mjs">a script in the repo</a>. The receipts follow the real format and form a real SHA-256 chain. They aren&rsquo;t signed, because a public page can&rsquo;t hold a signing key. <a href="assets/dashboard/receipts.jsonl">Download the log</a></p>
+    <p class="sample-flag"><strong>Sample data.</strong> Eight made-up people and six agents over six weeks, written by <a href="https://github.com/harshitwandhare/mohar/blob/main/tools/dashboard/sample.mjs">a script in the repo</a>. The receipts follow the real format and form a real SHA-256 chain. They aren&rsquo;t signed, because a public page can&rsquo;t hold a signing key. On your own log, <code>mohar dashboard</code> serves this page on your machine. <a href="assets/dashboard/receipts.jsonl">Download the log</a></p>
   </section>
 
   <div class="roles glass" role="tablist" aria-label="Whose view">
@@ -61,7 +61,7 @@
       <thead><tr><th scope="col">Capability</th><th scope="col">Level</th><th scope="col">Toward the next level</th></tr></thead>
       <tbody></tbody>
     </table></div>
-    <p class="fine">Counts here are plain totals of verified outcomes. The engine also fades old evidence with a 30-day half-life, so a real log can read a little lower.</p>
+    <p class="fine" id="dev-note">Counts here are plain totals of verified outcomes. The engine also fades old evidence with a 30-day half-life, so a real log can read a little lower.</p>
     <h3>Stopped or failed lately</h3>
     <ol class="events" id="dev-events" data-ui></ol>
   </section>
@@ -74,7 +74,7 @@
     <div class="stats" id="rev-stats"></div>
     <h3>Questions</h3>
     <ol class="queue" id="rev-queue"></ol>
-    <p class="fine">In this demo an answer stays in the page. On a real log it is <code>mohar approve</code> or <code>mohar refuse</code>, written as a receipt and bound to the action&rsquo;s hash.</p>
+    <p class="fine" id="rev-note">In this demo an answer stays in the page. On a real log it is <code>mohar approve</code> or <code>mohar refuse</code>, written as a receipt and bound to the action&rsquo;s hash.</p>
     <h3>Sampled for review after they ran</h3>
     <ol class="events" id="rev-sampled" data-ui></ol>
   </section>
