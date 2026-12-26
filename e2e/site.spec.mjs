@@ -1043,6 +1043,35 @@ test('the dashboard tabs follow the keyboard pattern for tabs', async ({ page })
   await expect(dev).toHaveAttribute('aria-selected', 'true');
 });
 
+test('the home page links each role to its own view of the dashboard, and the address names the view', async ({ page }) => {
+  await page.goto('/');
+  const rows = page.locator('#views .view-rows a');
+  await expect(rows).toHaveCount(4);
+  const roles = [['Developer', 'developer', 'dev'], ['Reviewer', 'reviewer', 'rev'], ['Engineering manager', 'manager', 'mgr'], ['Project lead', 'lead', 'lead']];
+  for (const [i, [name, hash]] of roles.entries()) {
+    await expect(rows.nth(i).locator('.vr-name')).toHaveText(name);
+    await expect(rows.nth(i)).toHaveAttribute('href', `dashboard.html#${hash}`);
+  }
+  // Each row says what the dashboard's own role card says, so the two can't drift apart.
+  const lines = await rows.locator('.vr-line').allInnerTexts();
+  for (const [name, hash, id] of roles) {
+    await page.goto(`/dashboard.html#${hash}`);
+    await page.waitForSelector('body[data-ready=true]');
+    await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator(`#view-${id}`)).toBeVisible();
+    const card = (await page.locator(`.role-card[data-tab="tab-${id}"] .rc-line`).innerText()).replace('checked here', 'checked in your browser');
+    expect(lines[roles.findIndex(r => r[1] === hash)]).toBe(card);
+  }
+  // Choosing a view puts its name in the address, and a name the page doesn't know opens the first view.
+  await page.getByRole('tab', { name: 'Reviewer' }).click();
+  await expect(page).toHaveURL(/dashboard\.html#reviewer$/);
+  await page.goto('/dashboard.html#nope');
+  await page.reload();
+  await page.waitForSelector('body[data-ready=true]');
+  await expect(page.getByRole('tab', { name: 'Developer' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/dashboard\.html#nope$/);
+});
+
 // `mohar dashboard`: the same page on a team's own log. The fixture is the page and the /api/log answer
 // that a real daemon and dashboard gave in crates/mohar-cli/tests/dashboard.rs, which also checks that
 // the committed copies are still what they serve. Every figure is worked out again here from it.
