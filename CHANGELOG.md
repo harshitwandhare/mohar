@@ -9,6 +9,11 @@ receipt format; each such change is called out.
 
 ### Added
 
+- Light and dark themes for the site and the dashboard (#327). The site follows the system setting, and
+  a switch in the header overrides it and remembers the choice. Both themes use one neutral palette in
+  place of the brown and red glow, with the seal red kept for actions. The hero stays on a dark stage, and
+  terminals, code and the receipt keep light text, in both. The dashboard head now spans the screen with
+  a card for each of the four views, and the view titles are a size smaller.
 - `mohar dashboard` serves the team dashboard on this machine for a team's own log (#315). It reads
   the newest 1,000 receipts and every trust standing from the daemon, checks each receipt's signature
   against the log's public key, and serves the site's page under the site's Content-Security-Policy,

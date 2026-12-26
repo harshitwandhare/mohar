@@ -1173,6 +1173,57 @@ test('mohar dashboard shows the daemon\'s error, and no figures, when the daemon
   await expect(page.locator('#dash-status')).toContainText('has no receipts yet');
 });
 
+// ---- Light and dark (site/theme.js, the light block in tokens.css) ----
+const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number);
+const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const look = page => page.evaluate(() => {
+  const body = getComputedStyle(document.body), hero = document.querySelector('.hero'), lede = document.querySelector('.lede');
+  return { theme: document.documentElement.dataset.theme || null, ground: body.backgroundColor, ink: body.color,
+    lede: lede ? getComputedStyle(lede).color : null, hero: hero ? getComputedStyle(hero).backgroundColor : null };
+});
+
+test('the site follows the system theme, and the switch overrides it and remembers', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  const light = await look(page);
+  expect(lum(rgb(light.ground)), 'a light ground when the system asks for light').toBeGreaterThan(0.8);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const dark = await look(page);
+  expect(lum(rgb(dark.ground)), 'a dark ground when the system asks for dark').toBeLessThan(0.02);
+  const toggle = page.locator('header.bar .theme-switch');
+  await expect(toggle).toHaveText('Light');
+  await toggle.click();
+  await expect(toggle).toHaveText('Dark');
+  expect((await look(page)).theme).toBe('light');
+  await page.reload();
+  expect((await look(page)).theme, 'the choice survives a reload').toBe('light');
+  expect(lum(rgb((await look(page)).ground))).toBeGreaterThan(0.8);
+});
+
+test('text keeps its contrast in both themes, and the hero stays on its dark stage', async ({ page }) => {
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const path of ['/', '/dashboard.html']) {
+      await page.goto(path);
+      const l = await look(page);
+      expect(ratio(l.ink, l.ground), `${scheme} ${path} body text`).toBeGreaterThan(12);
+      // The home page's lede sits on the hero's dark stage, the dashboard's on the page.
+      if (l.lede) expect(ratio(l.lede, path === '/' ? l.hero : l.ground), `${scheme} ${path} lede`).toBeGreaterThan(7);
+      if (path === '/') expect(lum(rgb(l.hero)), `${scheme}: the hero stage is near black`).toBeLessThan(0.01);
+    }
+  }
+});
+
+test('the terminal and receipt wells keep light text in the light theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  for (const sel of ['.mosaic-term', '.receipt-json']) {
+    const c = await page.locator(sel).first().evaluate(e => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
+    expect(ratio(c[0], c[1]), sel).toBeGreaterThan(7);
+  }
+});
+
 // ---- Design system (docs/design-system.md) ----
 const sheets = ['site/styles.css', 'site/dashboard.css', 'site/specimen.css'];
 const stripComments = css => css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -1228,11 +1279,12 @@ test('the navigation layer is glass, and turns solid when the reader asks for mo
     const c = getComputedStyle(e); return { bg: c.backgroundColor, blur: c.backdropFilter || c.webkitBackdropFilter };
   });
   const glass = await look();
-  expect(glass.bg).toMatch(/rgba\(22, 19, 15, 0\.58\)|color\(srgb/);
+  expect(glass.bg).toMatch(/rgba\(\d+, \d+, \d+, 0\.\d+\)|color\(srgb/);
   await page.emulateMedia({ contrast: 'more' });
   // Firefox under Playwright restyles for an emulated media feature only on the next load.
   await page.reload();
   const emulated = await page.evaluate(() => matchMedia('(prefers-contrast: more)').matches);
   test.skip(!emulated, 'this engine does not emulate prefers-contrast');
-  await expect.poll(async () => (await look()).bg).toBe('rgb(29, 25, 20)');
+  // Solid: the same ground colour with no transparency, in whichever theme the page is in.
+  await expect.poll(async () => (await look()).bg).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
 });

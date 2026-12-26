@@ -1,11 +1,9 @@
 /* Site styles. Every colour, radius, space and duration comes from tokens.css; see docs/design-system.md.
-   Layers: the ambient light, then content on solid surfaces, then the glass navigation layer on top. */
+   Layers: content on solid surfaces on a flat ground, then the glass navigation layer on top. Light and
+   dark come from tokens.css alone; nothing here names a theme. */
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--ground); color: var(--label); font: var(--w-regular) var(--s-body)/1.55 var(--font); }
-/* The ambient light: a small blurred picture of the seal's gold and vermilion, fixed behind everything,
-   so glass has something warm to pick up. It is a picture because the design lint bans CSS gradients. */
-body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--ground) url(assets/ambient.webp) center / cover no-repeat; }
 a { color: inherit; }
 img { max-width: 100%; height: auto; display: block; }
 .skip { position: absolute; left: -999px; }
@@ -13,6 +11,9 @@ img { max-width: 100%; height: auto; display: block; }
 /* Tap targets are 44px or more each way (WCAG 2.5.5); links inside sentences are exempt. */
 .skip { display: inline-flex; align-items: center; min-height: var(--target); }
 :focus-visible { outline: 3px solid var(--label); outline-offset: 3px; }
+/* A dark well keeps light text in the light theme, but its ring is drawn on the page outside it, so it
+   takes the seal red, which clears 3:1 on both grounds. */
+:is(.prose pre, .mosaic-term, .receipt-json, .field-term):focus-visible { outline-color: var(--seal); }
 
 /* ---- Glass: the navigation layer only (header, menu, tab bars, footer card). ---- */
 .glass { background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-sheen); /* taste-skill-ignore: the glass material's lit top edge, navigation layer only */
@@ -34,6 +35,12 @@ img { max-width: 100%; height: auto; display: block; }
 .bar nav a[aria-current="page"] { color: var(--label); background: var(--glass-edge); }
 .bar nav a.action { margin-left: var(--sp-2); color: var(--on-seal); background: var(--seal); font-weight: var(--w-medium); padding: var(--sp-2) 18px; }
 .bar nav a.action:hover { background: var(--seal-hover); }
+/* The theme switch: a quiet capsule beside the links, shown once theme.js is running. */
+.theme-switch { flex-shrink: 0; margin-left: auto; min-height: var(--target); min-width: var(--target); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-pill);
+  background: var(--glass-edge); color: var(--label); font: var(--w-medium) var(--s-small) var(--font); cursor: pointer; transition: background var(--dur-fast) var(--ease); }
+.theme-switch:hover { background: var(--glass-edge-strong); }
+.theme-switch[hidden] { display: none; }
+.bar nav + .theme-switch { margin-left: 0; }
 .menu { display: none; position: relative; }
 .menu summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--target); padding: 0 var(--sp-4);
   background: var(--glass-edge); border-radius: var(--r-pill); font-size: var(--s-small); font-weight: var(--w-medium); }
@@ -71,6 +78,8 @@ h2 { font-weight: var(--w-heavy); font-size: var(--s-heading); line-height: 1.02
 .button.quiet { background: var(--surface-2); color: var(--label); }
 .button.quiet:hover { background: var(--surface-3); }
 
+/* The stage: the hero is set on near-black in both themes, the way a product is shown on a stage. */
+.hero.dark-stage { background: var(--ground); color: var(--label); border-radius: var(--r-xl); margin-inline: var(--edge); padding: clamp(24px, 4.5vw, 72px); }
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--sp-3) var(--sp-7); align-items: center; align-content: center; padding-top: 4vh; min-height: calc(92vh - 72px); }
 /* The box sets the size; the still and the canvas are pinned inside it, so neither can grow past it.
    Sized so the whole hero, hint included, fits the first screen. */
@@ -91,6 +100,7 @@ h2 { font-weight: var(--w-heavy); font-size: var(--s-heading); line-height: 1.02
 /* Phones have no pointer to tilt with; they get the instruction that works for them. */
 .hint-touch { display: none; }
 @media (hover: none) { .hint-pointer { display: none; } .hint-touch { display: inline; } }
+@media (max-width: 900px) { .hero.dark-stage { padding: var(--sp-4) var(--sp-4) var(--sp-3); } }
 @media (max-width: 900px) { .hero { grid-template-columns: 1fr; min-height: 0; padding-top: var(--sp-5); } .hint { grid-column: 1; } .seal3d { height: min(76vw, 300px); } }
 
 /* A section set in from the page: one rounded panel holding its own board. */
@@ -237,7 +247,7 @@ figcaption { color: var(--label-2); font-size: var(--s-small); margin-top: 10px;
   .how .stage-notes > div:nth-child(2) { background: var(--level-2); }
   .how .stage-notes > div:nth-child(3) { background: var(--brass); }
   .how .stage-notes > div:nth-child(4) { background: var(--seal); }
-  .how .stage-notes > div:nth-child(4) dd { color: var(--on-seal); }
+  .how .stage-notes > div:nth-child(4) :is(dt, dd) { color: var(--on-seal); }
   .how .stage-notes dd { color: var(--label); }
 }
 

@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Team dashboard · Mohar</title>
 <meta name="description" content="What Mohar shows each person on a team, from the intern to the project lead, computed in the browser from a sample receipt log.">
-<meta name="theme-color" content="#16130f">
+<meta name="theme-color" content="#0c0c0b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Marathi&family=Schibsted+Grotesk:wght@400;500;800&display=swap" rel="stylesheet">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="dashboard.css">
@@ -32,14 +33,23 @@
 <header class="bar glass">
   <a class="wordmark" href="./" translate="no"><img src="assets/brand/mohar-mark-96.png" alt="" width="28" height="28">Mohar</a>
   <nav aria-label="Primary"><a href="dashboard.html" aria-current="page">Dashboard</a><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav>
+  <button class="theme-switch" type="button" hidden>Light</button>
   <details class="menu"><summary>Menu</summary><nav aria-label="Menu"><a href="dashboard.html" aria-current="page">Dashboard</a><a href="https://harshitwandhare.github.io/mohar/">Docs</a><a href="design.html">Design</a><a href="roadmap.html">Roadmap</a><a href="integrations.html">Integrations</a><a href="compliance.html">Compliance</a><a class="action" href="https://github.com/harshitwandhare/mohar">GitHub</a></nav></details>
 </header>
 
 <main id="main" class="dash">
   <section class="dash-head">
+    <div class="dash-intro">
     <h1>One log, every role</h1>
-    <p class="lede">An intern sees what their agent has earned, and a reviewer sees what is waiting on them. A manager sees where trust is growing and where it broke, and the project lead checks whether the record holds up. Every figure below is computed in your browser from one receipt log.</p>
+    <p class="lede">Each person on a team reads the same receipt log for a different question. Every figure below is worked out in your browser from the log itself.</p>
     <p class="sample-flag"><strong>Sample data.</strong> Eight made-up people and six agents over six weeks, written by <a href="https://github.com/harshitwandhare/mohar/blob/main/tools/dashboard/sample.mjs">a script in the repo</a>. The receipts follow the real format and form a real SHA-256 chain. They aren&rsquo;t signed, because a public page can&rsquo;t hold a signing key. On your own log, <code>mohar dashboard</code> serves this page on your machine. <a href="assets/dashboard/receipts.jsonl">Download the log</a></p>
+    </div>
+    <ul class="role-cards" aria-label="The four views">
+      <li><button class="role-card" type="button" data-tab="tab-dev"><span class="rc-name">Developer</span><span class="rc-line">What my agent has earned, and what is still gated</span></button></li>
+      <li><button class="role-card" type="button" data-tab="tab-rev"><span class="rc-name">Reviewer</span><span class="rc-line">The questions waiting on me, with each agent&rsquo;s record</span></button></li>
+      <li><button class="role-card" type="button" data-tab="tab-mgr"><span class="rc-name">Engineering manager</span><span class="rc-line">People asked per 1,000 actions, levels by agent, every failure</span></button></li>
+      <li><button class="role-card" type="button" data-tab="tab-lead"><span class="rc-name">Project lead</span><span class="rc-line">The chain checked here, set against AI Act Articles 12 and 14</span></button></li>
+    </ul>
   </section>
 
   <div class="roles glass" role="tablist" aria-label="Whose view">
