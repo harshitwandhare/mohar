@@ -260,12 +260,7 @@ mod tests {
 
     /// A port nothing listens on.
     fn closed() -> String {
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .expect("bind")
-            .local_addr()
-            .expect("addr")
-            .port();
-        format!("http://127.0.0.1:{port}")
+        hook::tests::closed_port()
     }
 
     /// An absolute directory on this OS: Codex sends `C:\...` on Windows.
@@ -352,9 +347,12 @@ mod tests {
             &url,
             &pre("Bash", json!({"command": "git push origin main"})),
         );
-        assert_eq!(out.code, 2);
-        assert!(out.stdout.is_empty());
-        assert!(out.stderr.contains("refused by a gate: push to main"));
+        assert_eq!(out.code, 2, "{out:?}");
+        assert!(out.stdout.is_empty(), "{out:?}");
+        assert!(
+            out.stderr.contains("refused by a gate: push to main"),
+            "{out:?}"
+        );
     }
 
     #[test]
@@ -362,16 +360,19 @@ mod tests {
         let (url, _rx) = fake(200, r#"{"result":"escalate","receipt_seq":3}"#);
         let out = run(&url, &pre("Bash", json!({"command": "rm -rf build"})));
         assert_eq!(out.code, 2, "never an ask: Codex runs the tool on one");
-        assert!(!out.stdout.contains("ask"));
-        assert!(out.stderr.contains("a person decides"));
-        assert!(out.stderr.contains("mohar approve"));
+        assert!(!out.stdout.contains("ask"), "{out:?}");
+        assert!(out.stderr.contains("a person decides"), "{out:?}");
+        assert!(out.stderr.contains("mohar approve"), "{out:?}");
     }
 
     #[test]
     fn anything_unclear_is_a_deny() {
         let unreachable = run(&closed(), &pre("Bash", json!({"command": "ls"})));
-        assert_eq!(unreachable.code, 2);
-        assert!(unreachable.stderr.contains("unreachable"));
+        assert_eq!(unreachable.code, 2, "{unreachable:?}");
+        assert!(
+            unreachable.stderr.contains("unreachable"),
+            "{unreachable:?}"
+        );
         let (url, _rx) = fake(200, r#"{"result":"maybe"}"#);
         assert_eq!(run(&url, &pre("Bash", json!({"command": "ls"}))).code, 2);
         let (url, _rx) = fake(500, r#"{"error":"boom"}"#);
