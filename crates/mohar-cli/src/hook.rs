@@ -386,6 +386,11 @@ pub(crate) mod tests {
 
     /// A stand-in daemon on a free loopback port that gives every request the same answer and
     /// passes on what it was asked. Returns its URL and the requests' paths and bodies.
+    ///
+    /// Each connection is served on its own thread, and one that ends early, errors or never sends
+    /// is dropped without touching the others. Tests pick "a port nothing listens on" by freeing a
+    /// port, and another test's fake can be given that port a moment later, so a stray connection
+    /// must never stop the fake answering its own test (#337).
     pub(crate) fn fake(status: u16, body: &str) -> (String, mpsc::Receiver<(String, Value)>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}", listener.local_addr().expect("addr"));
@@ -396,34 +401,61 @@ pub(crate) mod tests {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             for stream in listener.incoming() {
-                let Ok(mut s) = stream else { return };
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 4096];
-                // Read the head, then exactly Content-Length bytes of body.
-                let (path, req) = loop {
-                    let Ok(n) = s.read(&mut chunk) else { return };
-                    if n == 0 {
-                        return;
-                    }
-                    buf.extend_from_slice(&chunk[..n]);
-                    let text = String::from_utf8_lossy(&buf).to_string();
-                    if let Some((head, rest)) = text.split_once("\r\n\r\n") {
-                        let len: usize = head
-                            .lines()
-                            .find_map(|l| l.strip_prefix("Content-Length: "))
-                            .and_then(|v| v.parse().ok())
-                            .unwrap_or(0);
-                        if rest.len() >= len {
-                            let path = head.split(' ').nth(1).unwrap_or("").to_string();
-                            break (path, serde_json::from_str(rest).unwrap_or(Value::Null));
-                        }
-                    }
-                };
-                let _ = tx.send((path, req));
-                let _ = s.write_all(answer.as_bytes());
+                let Ok(s) = stream else { continue };
+                let (tx, answer) = (tx.clone(), answer.clone());
+                std::thread::spawn(move || serve(s, &tx, &answer));
             }
         });
         (url, rx)
+    }
+
+    /// Read one request from `s`, pass it on and answer it. Gives up quietly on anything else.
+    fn serve(mut s: TcpStream, tx: &mpsc::Sender<(String, Value)>, answer: &str) {
+        s.set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("timeout");
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        // Read the head, then exactly Content-Length bytes of body.
+        let (path, req) = loop {
+            let Ok(n) = s.read(&mut chunk) else { return };
+            if n == 0 {
+                return;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            let text = String::from_utf8_lossy(&buf).to_string();
+            if let Some((head, rest)) = text.split_once("\r\n\r\n") {
+                let len: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Content-Length: "))
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                if rest.len() >= len {
+                    let path = head.split(' ').nth(1).unwrap_or("").to_string();
+                    break (path, serde_json::from_str(rest).unwrap_or(Value::Null));
+                }
+            }
+        };
+        let _ = tx.send((path, req));
+        let _ = s.write_all(answer.as_bytes());
+        let _ = s.shutdown(std::net::Shutdown::Write);
+    }
+
+    #[test]
+    fn a_stray_connection_does_not_stop_the_fake_answering() {
+        let (url, asked) = fake(200, r#"{"result": "allow", "receipt_seq": 1}"#);
+        let addr: SocketAddr = url
+            .strip_prefix("http://")
+            .and_then(|a| a.parse().ok())
+            .expect("addr");
+        // One connection that ends at once and one that never sends, both ahead of the real call.
+        drop(TcpStream::connect(addr).expect("connect"));
+        let _idle = TcpStream::connect(addr).expect("connect");
+        let (decision, why) = answer_of(&run(&url, &pre("Bash", json!({"command": "ls"}))));
+        assert_eq!(
+            (decision.as_str(), why.as_str()),
+            ("allow", "Mohar: allowed (receipt 1)")
+        );
+        assert_eq!(asked.recv().expect("asked").0, "/v1/decide");
     }
 
     fn run(daemon: &str, payload: &Value) -> String {
