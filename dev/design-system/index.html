@@ -1735,7 +1735,8 @@
 <p>Every page of the Mohar site and the team dashboard is built from one set of tokens and a small number of components. This page explains each one and why it has the value it has. The values live in <a href="https://github.com/harshitwandhare/mohar/blob/main/site/tokens.css"><code>site/tokens.css</code></a>, and the <a href="https://mohar-liard.vercel.app/specimen.html">specimen page</a> shows all of them live.</p>
 <p>If you are adding to the site, read the rules near the end first. A test enforces the most important one: colours are only ever written in <code>tokens.css</code>.</p>
 <h2 id="principles">Principles<a class="headerlink" href="#principles" title="Permanent link">&para;</a></h2>
-<p>The look follows Apple's Human Interface Guidelines for layered interfaces, adapted to a warm dark ground and one red accent.</p>
+<p>The look follows Apple's Human Interface Guidelines for layered interfaces: neutral graphite in the dark theme, paper and ink in the light one, and one red accent. Colour is kept for meaning, so a tile is coloured only when its colour says something, such as a trust level.</p>
+<p>The site follows the reader's system setting. The switch in the header overrides it and remembers the choice (<code>site/theme.js</code>, loaded before the page paints, so a saved choice never flashes the other theme first). The hero is the one exception: it sits on a near-black stage in both themes, because the stamp is lit like an object on black. Terminals, code blocks and the receipt keep the dark theme too, because they read as a screen.</p>
 <p>The page has two layers. Content sits on solid surfaces, and navigation (the header, menus, the dashboard's role switcher and the footer card) floats above it on glass. Glass is never used for content, because text over a moving blur is harder to read.</p>
 <p>The seal red marks the primary action in a view and the one tile in a section that matters most. Everything else is ground, surfaces and text.</p>
 <p>Corner radii nest: a tile inside a panel has a smaller radius than the panel, by about the padding between them. Buttons, tabs and chips are capsules.</p>
@@ -1753,11 +1754,6 @@
 </thead>
 <tbody>
 <tr>
-<td>Ambient light</td>
-<td>A 10 KB blurred picture of the seal's gold and vermilion, fixed behind the page</td>
-<td><code>site/assets/ambient.webp</code>, made by <code>tools/logo/ambient.py</code></td>
-</tr>
-<tr>
 <td>Ground</td>
 <td>The page colour, visible between sections</td>
 <td><code>--ground</code></td>
@@ -1774,7 +1770,6 @@
 </tr>
 </tbody>
 </table>
-<p>The ambient light is a picture on purpose. It costs one small request, looks the same in every browser, and gives the glass something warm to pick up as the page scrolls under it.</p>
 <h2 id="colour">Colour<a class="headerlink" href="#colour" title="Permanent link">&para;</a></h2>
 <h3 id="ground-and-surfaces">Ground and surfaces<a class="headerlink" href="#ground-and-surfaces" title="Permanent link">&para;</a></h3>
 <table>
@@ -1787,33 +1782,56 @@
 </thead>
 <tbody>
 <tr>
+<td>Each token has a dark value and a light value. The dark one is the default.</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Token</th>
+<th>Dark</th>
+<th>Light</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
 <td><code>--ground</code></td>
-<td><code>#16130f</code></td>
+<td><code>#0c0c0b</code></td>
+<td><code>#f4f4f2</code></td>
 <td>Page background</td>
 </tr>
 <tr>
 <td><code>--ground-deep</code></td>
-<td><code>#0c0a08</code></td>
+<td><code>#050505</code></td>
+<td><code>#141413</code></td>
 <td>Code blocks, terminal panels, the receipt JSON</td>
 </tr>
 <tr>
 <td><code>--surface-1</code></td>
-<td><code>#1f1a15</code></td>
+<td><code>#161615</code></td>
+<td><code>#ffffff</code></td>
 <td>Content tiles</td>
 </tr>
 <tr>
 <td><code>--surface-2</code></td>
-<td><code>#2a231b</code></td>
+<td><code>#20201e</code></td>
+<td><code>#ebeae5</code></td>
 <td>Raised tiles, secondary buttons, form fields</td>
 </tr>
 <tr>
 <td><code>--surface-3</code></td>
-<td><code>#3a3026</code></td>
+<td><code>#2c2c29</code></td>
+<td><code>#dfded8</code></td>
 <td>Hover state on <code>--surface-2</code></td>
 </tr>
 <tr>
 <td><code>--surface-inset</code></td>
-<td><code>#221d17</code></td>
+<td><code>#121211</code></td>
+<td><code>#eeede8</code></td>
 <td>A section set in from the page, such as the simulator panel</td>
 </tr>
 </tbody>
@@ -1824,40 +1842,46 @@
 <thead>
 <tr>
 <th>Token</th>
-<th>Value</th>
-<th>Contrast on ground</th>
+<th>Dark</th>
+<th>Light</th>
 <th>Use</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>--label</code></td>
-<td><code>#ebe9e5</code></td>
-<td>15.3:1</td>
+<td><code>#f2f2f0</code>, 17.6:1</td>
+<td><code>#1c1c1a</code>, 16:1</td>
 <td>Headings and body text</td>
 </tr>
 <tr>
 <td><code>--label-lede</code></td>
-<td><code>#d9d4cc</code></td>
-<td>13.0:1</td>
+<td><code>#d9d8d2</code></td>
+<td><code>#3a3a37</code></td>
 <td>Lead paragraphs under a heading</td>
 </tr>
 <tr>
 <td><code>--label-2</code></td>
-<td><code>#b8ae9f</code></td>
-<td>8.5:1</td>
-<td>Supporting text, captions, table headers. Still 5.9:1 on <code>--surface-3</code></td>
+<td><code>#a8a69e</code>, 8.0:1</td>
+<td><code>#5c5b56</code>, 6.4:1</td>
+<td>Supporting text, captions, table headers</td>
+</tr>
+<tr>
+<td><code>--label-2-more</code></td>
+<td><code>#d6d4cc</code></td>
+<td><code>#2e2d2a</code></td>
+<td><code>--label-2</code> when the reader asks for more contrast</td>
 </tr>
 <tr>
 <td><code>--separator</code></td>
-<td><code>#2e2721</code></td>
-<td></td>
+<td><code>#262624</code></td>
+<td><code>#dcdad3</code></td>
 <td>Hairlines between rows</td>
 </tr>
 <tr>
 <td><code>--separator-strong</code></td>
-<td><code>#4a4036</code></td>
-<td></td>
+<td><code>#42413d</code></td>
+<td><code>#b5b2a9</code></td>
 <td>Outlines that have to be seen</td>
 </tr>
 </tbody>
@@ -1889,8 +1913,8 @@
 </tr>
 <tr>
 <td><code>--seal-text</code></td>
-<td><code>#e0574d</code></td>
-<td>Red text on the dark ground, 4.97:1. Never use <code>--seal</code> for text</td>
+<td><code>#e5675d</code> dark, <code>#b02a23</code> light</td>
+<td>Red text on the ground, 5.6:1 or more in both themes. Never use <code>--seal</code> for text</td>
 </tr>
 <tr>
 <td><code>--on-seal</code></td>
@@ -1904,13 +1928,13 @@
 </tr>
 <tr>
 <td><code>--gold</code></td>
-<td><code>#c99a3e</code></td>
-<td>The seal's metal. Used for the Devanagari name in the footer, 7.2:1</td>
+<td><code>#c99a3e</code> dark, <code>#85601c</code> light</td>
+<td>The seal's metal. Used for the Devanagari name in the footer, 7.2:1 dark and 5.4:1 light</td>
 </tr>
 <tr>
 <td><code>--brass</code></td>
-<td><code>#6e5426</code></td>
-<td>A background field only, never text</td>
+<td><code>#6e5426</code> dark, <code>#e4d5b2</code> light</td>
+<td>A background field only. Text on it is <code>--label</code>, 12:1 in the light theme</td>
 </tr>
 </tbody>
 </table>
@@ -1927,22 +1951,22 @@
 <tbody>
 <tr>
 <td><code>--level-0</code></td>
-<td><code>#2a231b</code></td>
+<td><code>#232321</code> dark, <code>#ebeae5</code> light</td>
 <td>Ask first</td>
 </tr>
 <tr>
 <td><code>--level-1</code></td>
-<td><code>#4a3a1c</code></td>
+<td><code>#3d3420</code> dark, <code>#f0e3c4</code> light</td>
 <td>Supervised</td>
 </tr>
 <tr>
 <td><code>--level-2</code></td>
-<td><code>#24361f</code></td>
+<td><code>#213422</code> dark, <code>#d7e9d3</code> light</td>
 <td>Trusted, and the verify step</td>
 </tr>
 <tr>
 <td><code>--ok</code></td>
-<td><code>#7fb37a</code></td>
+<td><code>#86b981</code> dark, <code>#2f6b2b</code> light</td>
 <td>Passed or allowed, as text and meter fill</td>
 </tr>
 <tr>
@@ -1966,17 +1990,17 @@
 <tbody>
 <tr>
 <td><code>--series-ran</code></td>
-<td><code>#5b9bd5</code></td>
+<td><code>#5b9bd5</code> dark, <code>#2f6fb0</code> light</td>
 <td>Actions that ran</td>
 </tr>
 <tr>
 <td><code>--series-asked</code></td>
-<td><code>#c98f2a</code></td>
+<td><code>#c98f2a</code> dark, <code>#a8690c</code> light</td>
 <td>Actions that asked a person</td>
 </tr>
 <tr>
 <td><code>--series-refused</code></td>
-<td><code>#d9473f</code></td>
+<td><code>#d9473f</code> dark, <code>#c2312a</code> light</td>
 <td>Actions that were refused</td>
 </tr>
 </tbody>
@@ -1994,22 +2018,22 @@
 <tbody>
 <tr>
 <td><code>--glass-thin</code></td>
-<td>ground at 42%</td>
+<td>ground at 42% (50% light)</td>
 <td>Controls laid over content</td>
 </tr>
 <tr>
 <td><code>--glass</code></td>
-<td>ground at 58%</td>
+<td>ground at 60% (68% light)</td>
 <td>The header, the dashboard's role switcher, the footer card</td>
 </tr>
 <tr>
 <td><code>--glass-thick</code></td>
-<td>ground at 82%</td>
+<td>ground at 84% (88% light)</td>
 <td>Open menus, which must stay readable over anything</td>
 </tr>
 <tr>
 <td><code>--glass-solid</code></td>
-<td><code>#1d1914</code></td>
+<td><code>#141413</code> dark, <code>#f4f4f2</code> light</td>
 <td>What every glass becomes when transparency is off</td>
 </tr>
 <tr>
@@ -2024,12 +2048,12 @@
 </tr>
 <tr>
 <td><code>--glass-edge</code></td>
-<td>warm white at 11%</td>
+<td>white at 10% dark, black at 8% light</td>
 <td>The hairline outline, and the hover fill for controls on glass</td>
 </tr>
 <tr>
 <td><code>--glass-edge-strong</code></td>
-<td>warm white at 32%</td>
+<td>white at 32% dark, black at 30% light</td>
 <td>The outline under higher contrast</td>
 </tr>
 <tr>
@@ -2236,7 +2260,7 @@
 </tr>
 <tr>
 <td><code>prefers-contrast: more</code></td>
-<td>Glass turns solid, outlines and separators use the strong values, and <code>--label-2</code> brightens to <code>#d6cdbf</code> (11.8:1)</td>
+<td>Glass turns solid, outlines and separators use the strong values, and <code>--label-2</code> takes <code>--label-2-more</code></td>
 </tr>
 <tr>
 <td><code>prefers-reduced-motion: reduce</code></td>
@@ -2259,7 +2283,7 @@
 <li>Use a radius token for every corner. Pick it with the concentric rule.</li>
 <li>Use glass for navigation only, never for content tiles.</li>
 <li>One seal-red primary action per view and one seal tile per board.</li>
-<li>No gradients, gradient text or decorative blobs. The ambient light is the one soft background, and it is a picture.</li>
+<li>No gradients, gradient text or decorative blobs. The ground is flat in both themes.</li>
 <li>No inline <code>style</code> attributes and no inline scripts. The site's content security policy blocks both.</li>
 <li>Check every new text colour against its surface and write the ratio next to the token.</li>
 <li>Every chart has a legend and a table view.</li>
@@ -2282,7 +2306,7 @@
 <tbody>
 <tr>
 <td><code>site/tokens.css</code></td>
-<td>Every token, plus the reduced transparency and higher contrast overrides</td>
+<td>Every token in both themes, the dark stage, plus the reduced transparency and higher contrast overrides</td>
 </tr>
 <tr>
 <td><code>site/styles.css</code></td>
@@ -2297,8 +2321,8 @@
 <td>The live specimen of every token and component</td>
 </tr>
 <tr>
-<td><code>site/assets/ambient.webp</code></td>
-<td>The ambient light, made by <code>tools/logo/ambient.py</code></td>
+<td><code>site/theme.js</code></td>
+<td>Applies a saved light or dark choice before the page paints, and runs the header switch</td>
 </tr>
 <tr>
 <td><code>tools/logo/</code></td>
