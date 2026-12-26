@@ -355,7 +355,10 @@
   // Tabs: arrow keys move between them, as the ARIA pattern asks.
   const tabs = [...document.querySelectorAll('[role=tab]')];
   const cards = [...document.querySelectorAll('.role-card')];
-  const show = tab => {
+  // Each view has a name in the address, so a link can open it: dashboard.html#lead.
+  const named = { 'tab-dev': 'developer', 'tab-rev': 'reviewer', 'tab-mgr': 'manager', 'tab-lead': 'lead' };
+  const show = (tab, remember = true) => {
+    if (remember) history.replaceState(null, '', `#${named[tab.id]}`);
     for (const c of cards) c.classList.toggle('on', c.dataset.tab === tab.id);
     for (const t of tabs) {
       const on = t === tab;
@@ -375,7 +378,10 @@
 
   // The role cards in the head open the same views as the tabs.
   for (const c of cards) c.addEventListener('click', () => { const t = $(c.dataset.tab); show(t); t.focus(); });
-  show(tabs[0]);
+  const fromAddress = () => tabs.find(t => `#${named[t.id]}` === location.hash);
+  show(fromAddress() || tabs[0], false);
+  // A link to another view on this page changes only the address, so follow it.
+  addEventListener('hashchange', () => { const t = fromAddress(); if (t) show(t, false); });
 
   renderDev(); renderRev(); renderMgr();
   await renderLead();

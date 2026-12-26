@@ -293,6 +293,20 @@ figcaption { color: var(--label-2); font-size: var(--s-small); margin-top: 10px;
 .l-trust { background: var(--level-2); }
 @media (max-width: 900px) { .level-board { grid-template-columns: 1fr; } .level-tile { min-height: 0; } }
 
+/* Role views: an inset grouped list, each row a link into that view of the dashboard. */
+.view-rows { list-style: none; padding: 0; margin: 40px 0 0; display: grid; gap: 2px; border-radius: var(--r-lg); overflow: hidden; }
+.view-rows a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; align-items: baseline; gap: var(--sp-5); padding: var(--sp-5) 28px; min-height: var(--target);
+  background: var(--surface-1); color: var(--label); text-decoration: none; transition: background var(--dur-fast) var(--ease); }
+.view-rows a::after { content: "\2192"; color: var(--label-2); }
+.view-rows a:hover { background: var(--surface-2); }
+.vr-name { font-weight: var(--w-heavy); font-size: var(--s-title); letter-spacing: -0.01em; line-height: 1.15; }
+.vr-line { color: var(--label-2); }
+@media (max-width: 700px) {
+  .view-rows a { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-4); padding: var(--sp-4) 20px; }
+  .view-rows a::after { grid-column: 2; grid-row: 1; }
+  .vr-line { grid-column: 1; }
+}
+
 /* Deadlines: a timeline. One rail runs under the dates; the nearest stop is in seal red. */
 .dl-board { list-style: none; padding: 0; margin: 40px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--edge); }
 .dl-tile { position: relative; padding-top: 28px; display: flex; flex-direction: column; gap: 10px; }
