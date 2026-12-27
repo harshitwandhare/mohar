@@ -939,6 +939,19 @@ const sample = () => {
   return { lines, log, dir, decisions, answers, open, id, agent, level };
 };
 const ready = async page => { await page.goto('/dashboard.html'); await page.waitForSelector('body[data-ready=true]'); };
+// The "By team" table as { team: [agents, decisions, asked, failed, earned] }, footer row included.
+const teamTable = page => page.locator('#mgr-teams tbody tr, #mgr-teams tfoot tr').evaluateAll(trs =>
+  Object.fromEntries(trs.map(tr => [tr.cells[0].textContent, [...tr.cells].slice(1).map(td => Number(td.textContent.replace(/,/g, '')))])));
+// The same five figures worked out from the log for a list of agents; `level` says what an agent holds.
+const rollUp = (log, agents, level) => {
+  const decisions = log.filter(r => !r.person && !r.verification && agents.includes(r.agent.id));
+  const caps = a => [...new Set(log.filter(r => !r.person && r.agent.id === a).map(r => r.action.capability))];
+  return [agents.length, decisions.length, decisions.filter(r => r.decision.result === 'escalate').length,
+    log.filter(r => r.verification && r.verification.result === 'fail' && agents.includes(r.agent.id)).length,
+    agents.reduce((n, a) => n + caps(a).filter(c => level(a, c) > 0).length, 0)];
+};
+const addUp = rows => rows.reduce((t, r) => t.map((x, i) => x + r[i]), [0, 0, 0, 0, 0]);
+
 const statValue = (page, view, label) => page.locator(`#${view} .stat`).filter({ hasText: label }).locator('.stat-v');
 
 test('the dashboard says it shows sample data and reads every receipt in the log', async ({ page }) => {
@@ -1010,6 +1023,21 @@ test('the manager view counts asks per 1,000 actions and shows each agent at its
   const rows = page.locator('#mgr-table tbody tr');
   const total = (await rows.evaluateAll(trs => trs.map(tr => [...tr.cells].slice(1).reduce((n, td) => n + Number(td.textContent.replace(/,/g, '')), 0)))).reduce((a, b) => a + b, 0);
   expect(total, 'the weekly table adds up to every decision').toBe(s.decisions.length);
+});
+
+test('the manager view rolls each team up from its own agents, and the teams add up to the whole log', async ({ page }) => {
+  const s = sample();
+  await ready(page);
+  await page.getByRole('tab', { name: 'Engineering manager' }).click();
+  const got = await teamTable(page);
+  const teams = [...new Set(s.dir.people.map(p => p.team))];
+  expect(Object.keys(got)).toEqual([...teams, 'All teams']);
+  const teamOf = a => s.dir.people.find(p => p.id === s.dir.agents.find(x => x.id === a).runs_for).team;
+  const agents = s.dir.agents.map(a => a.id);
+  for (const t of teams) expect(got[t], t).toEqual(rollUp(s.log, agents.filter(a => teamOf(a) === t), s.level));
+  expect(addUp(teams.map(t => got[t])), 'the teams add up to the total row').toEqual(got['All teams']);
+  expect(got['All teams'][1], 'every decision belongs to one team').toBe(s.decisions.length);
+  await expect(statValue(page, 'view-mgr', 'failures caught')).toHaveText(got['All teams'][3].toLocaleString('en-GB'));
 });
 
 test('the project lead view checks the chain in the browser and names the first broken receipt', async ({ page }) => {
@@ -1084,7 +1112,8 @@ const liveData = () => {
   const answered = r => answers.some(a => a.seq > r.seq && a.agent.id === r.agent.id && a.action.args_sha256 === r.action.args_sha256);
   const open = decisions.filter(r => r.decision.result === 'escalate' && !answered(r));
   const standing = (agent, cap) => api.trust.find(t => t.agent === agent && t.capability === cap);
-  return { api, log, decisions, open, standing };
+  const owner = agent => api.people.people.find(p => p.id === (api.people.agents.find(a => a.id === agent) || {}).runs_for);
+  return { api, log, decisions, open, standing, owner };
 };
 const siteCsp = JSON.parse(readFileSync('vercel.json', 'utf8')).headers[0].headers.find(h => h.key === 'Content-Security-Policy').value;
 const openLive = async (page, api) => {
@@ -1166,10 +1195,48 @@ test('mohar dashboard counts the manager\'s figures from the log and the grid fr
   const cols = await page.locator('#mgr-grid thead th code').allTextContents();
   expect(cols).not.toContain('fs.read');
   for (const agent of new Set(s.log.map(r => r.agent.id))) {
-    const row = page.locator('#mgr-grid tbody tr').filter({ has: page.getByRole('rowheader', { name: agent, exact: true }) });
+    const owner = s.owner(agent);
+    const row = page.locator('#mgr-grid tbody tr').filter({ has: page.getByRole('rowheader', { name: owner ? `${owner.name}'s agent` : agent, exact: true }) });
     const want = cols.map(c => { const st = s.standing(agent, c); return st ? ['Ask first', 'Supervised', 'Trusted'][st.level] : 'No record'; });
     await expect(row.locator('td'), agent).toHaveText(want);
   }
+});
+
+test('mohar dashboard groups agents by the teams the people directory gives, and never guesses one', async ({ page }) => {
+  const s = liveData();
+  // The fixture has one agent delegated by a person with a team, and one with no delegation at all.
+  const teamOf = a => (s.owner(a) || {}).team || 'Unassigned';
+  const agents = [...new Set(s.log.map(r => r.agent.id))].sort();
+  expect(agents.map(teamOf).sort()).toEqual(['Docs', 'Unassigned']);
+  await liveReady(page);
+  await page.getByRole('tab', { name: 'Engineering manager' }).click();
+  const got = await teamTable(page);
+  expect(Object.keys(got)).toEqual(['Docs', 'Unassigned', 'All teams']);
+  const level = (a, c) => s.standing(a, c)?.level ?? 0;
+  for (const t of ['Docs', 'Unassigned']) expect(got[t], t).toEqual(rollUp(s.log, agents.filter(a => teamOf(a) === t), level));
+  expect(addUp([got.Docs, got.Unassigned])).toEqual(got['All teams']);
+  expect(got['All teams'][1]).toBe(s.decisions.length);
+  await expect(page.locator('#mgr-teams-note')).toContainText('unassigned when no delegation');
+  await expect(page.locator('#mgr-grid tr.team th')).toHaveText(['Docs', 'Unassigned']);
+  // Names come from the directory: the developer picker and the reviewer picker say who is who.
+  await page.getByRole('tab', { name: 'Developer' }).click();
+  await expect(page.locator('#dev-who option', { hasText: 'Sam Okafor: agent:claude-code/docs-writer' })).toHaveCount(1);
+  await page.getByRole('tab', { name: 'Reviewer' }).click();
+  await expect(page.locator('#rev-who option[value="user:owner-1"]')).toHaveText('Asha Rao, Engineering manager');
+  // A strict-privacy log names nobody: everything is unassigned and the page says why.
+  const strict = { ...liveApi(), people: { strict: true, people: [], agents: [] } };
+  await page.unrouteAll();
+  await liveReady(page, { body: JSON.stringify(strict), contentType: 'application/json' });
+  await page.getByRole('tab', { name: 'Engineering manager' }).click();
+  expect(Object.keys(await teamTable(page))).toEqual(['Unassigned', 'All teams']);
+  await expect(page.locator('#mgr-teams-note')).toContainText('strict privacy mode');
+  // An answer without the people list shows nothing rather than unnamed figures.
+  const none = liveApi(); delete none.people;
+  await page.unrouteAll();
+  await openLive(page, { body: JSON.stringify(none), contentType: 'application/json' });
+  await page.waitForSelector('body[data-ready=error]');
+  await expect(page.locator('#dash-status')).toContainText('no list of people');
+  await expect(page.locator('.stat')).toHaveCount(0);
 });
 
 test('mohar dashboard checks the chain it was given and names a broken receipt', async ({ page }) => {

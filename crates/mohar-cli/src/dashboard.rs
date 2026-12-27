@@ -2,7 +2,8 @@
 //!
 //! It serves the page the site shows on a sample log, with the site's own stylesheets and script built
 //! into the binary, and points it at the local daemon. `/api/log` asks the daemon for its newest
-//! receipts and for every trust standing, checks each receipt's signature against the log's public
+//! receipts, for every trust standing and for who is who (`/v1/people`: names, titles and teams from the
+//! people directory, and the person each agent runs for), checks each receipt's signature against the log's public
 //! key and the hash chain between them, and hands the page the receipts in canonical form so the page
 //! can check the chain again. Anything that can't be read or checked is an error the page shows in
 //! place of figures.
@@ -386,6 +387,10 @@ fn read_log(cfg: &Config) -> Result<Value, String> {
             lines.push(String::from_utf8(bytes).map_err(|e| e.to_string())?);
         }
     }
+    let mut agents: Vec<&str> = receipts.iter().map(|r| r.agent.id.as_str()).collect();
+    agents.sort_unstable();
+    agents.dedup();
+    let people = ask(cfg, "/v1/people", &json!({ "agents": agents }))?;
     Ok(json!({
         "daemon": cfg.daemon,
         "dir": cfg.log_dir,
@@ -395,6 +400,7 @@ fn read_log(cfg: &Config) -> Result<Value, String> {
         "receipts": lines,
         "at": trust["at"],
         "trust": trust["trust"],
+        "people": people,
     }))
 }
 

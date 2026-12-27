@@ -170,8 +170,19 @@ fn answer(url: &str, act: &str, seq: &Value, by: &str, extra: &[&str]) {
     );
 }
 
-/// Docs edits go to the developer who delegated them, other edits and migrations to the owner.
-fn policy() -> Value {
+/// Docs edits go to the developer who delegated them, other edits and migrations to the owner. Names,
+/// titles and the developer's team come from a SCIM export beside the log directory; the owner has no
+/// department and no manager, so no team, and the app agent runs under no delegation.
+fn policy(dir: &Path) -> Value {
+    let export = json!({"schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"], "Resources": [
+        {"id": "1", "userName": "user:dev-1", "displayName": "Sam Okafor", "title": "Developer",
+         "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User": {"department": "Docs"}},
+        {"id": "2", "userName": "user:owner-1", "displayName": "Asha Rao", "title": "Engineering manager"}]});
+    let name = format!(
+        "{}-users.json",
+        dir.file_name().and_then(|n| n.to_str()).expect("name")
+    );
+    std::fs::write(dir.parent().expect("root").join(&name), export.to_string()).expect("export");
     json!({"version": 1,
         "capabilities": {
             "fs.read": {"risk": "none", "reversible": true, "ceiling": 2},
@@ -185,6 +196,7 @@ fn policy() -> Value {
             {"tools": ["Bash"], "commands": ["migrate*"], "capability": "db.migrate"}],
         "people": {
             "owners": ["user:owner-1"],
+            "directory": name,
             "members": {"user:dev-1": {"holds": ["fs.edit.docs"]}},
             "delegations": [{"agent": "agent:claude-code/docs-*", "from": "user:dev-1"}]}})
 }
@@ -253,7 +265,7 @@ fn hex(b: &[u8]) -> String {
 #[test]
 fn the_dashboard_serves_the_live_log_checked_and_says_when_the_daemon_is_gone() {
     let dir = fresh_log("live");
-    std::fs::write(dir.join("policy.json"), policy().to_string()).expect("policy");
+    std::fs::write(dir.join("policy.json"), policy(&dir).to_string()).expect("policy");
     let daemon = Server::daemon(&dir);
     known_log(daemon.port, &daemon.url());
     let dash = Server::dashboard(&dir, &daemon.url());
@@ -345,6 +357,27 @@ fn the_dashboard_serves_the_live_log_checked_and_says_when_the_daemon_is_gone() 
         (Some("high"), Some(false), Some(1))
     );
 
+    // Who is who comes from the directory through the daemon, and none of it is in a receipt.
+    assert_eq!(
+        log["people"],
+        json!({"strict": false,
+            "people": [
+                {"id": "user:owner-1", "name": "Asha Rao", "title": "Engineering manager", "team": null},
+                {"id": "user:dev-1", "name": "Sam Okafor", "title": "Developer", "team": "Docs"}],
+            "agents": [{"id": APP, "runs_for": null}, {"id": DOCS, "runs_for": "user:dev-1"}]})
+    );
+    for line in &lines {
+        for name in [
+            "Sam Okafor",
+            "Asha Rao",
+            "Developer",
+            "Engineering manager",
+            "\"Docs\"",
+        ] {
+            assert!(!line.contains(name), "{name} in {line}");
+        }
+    }
+
     // The fixture the browser tests use is this page and an answer of this same scenario.
     if std::env::var_os("MOHAR_WRITE_DASHBOARD_FIXTURE").is_some() {
         std::fs::write(FIXTURE_PAGE, &page).expect("write page");
@@ -374,6 +407,10 @@ fn the_dashboard_serves_the_live_log_checked_and_says_when_the_daemon_is_gone() 
     assert_eq!(
         fixture_shapes, shapes,
         "the fixture log is not this scenario's"
+    );
+    assert_eq!(
+        fixture["people"], log["people"],
+        "the fixture's people are not this scenario's"
     );
 
     // Only this server's own name is accepted, only GET, and only the pages it has.
