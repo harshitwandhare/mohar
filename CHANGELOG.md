@@ -9,6 +9,13 @@ receipt format; each such change is called out.
 
 ### Added
 
+- Teams on the dashboard, from the people directory (#316). The daemon's new read endpoint
+  `/v1/people` gives the name, title and team of everyone the policy names, read from the SCIM export's
+  `displayName`, `title` and enterprise `department` (or the direct manager when there is no
+  department), and the person each agent runs for, by its delegation. `mohar dashboard` shows people by
+  name and the manager's view gets a "By team" table with a total row, on the live log and on the sample.
+  An agent with no such person is unassigned, never guessed. Nothing from the directory is written to the
+  log, and a strict-privacy log names nobody.
 - Light and dark themes for the site and the dashboard (#327). The site follows the system setting, and
   a switch in the header overrides it and remembers the choice. Both themes use one neutral palette in
   place of the brown and red glow, with the seal red kept for actions. The hero stays on a dark stage, and

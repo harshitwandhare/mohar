@@ -560,6 +560,7 @@ fn handle(stream: &mut TcpStream, state: &State) {
         "/v1/rechecks" => rechecks(state, &body),
         "/v1/trust" => trust(state, &body),
         "/v1/receipts" => receipts(state, &body),
+        "/v1/people" => people(state, &body),
         _ => (404, json!({"error": "no such endpoint"})),
     };
     respond(stream, status, &answer);
@@ -1957,6 +1958,44 @@ fn trust(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
     (
         200,
         json!({ "at": now, "log": log_position(&inner), "trust": trust }),
+    )
+}
+
+/// The body of `/v1/people`: the agent ids a page has seen in the log.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PeopleRequest {
+    agents: Vec<String>,
+}
+
+/// Who is who, for a page that shows the log: every person the policy names with the name, title and
+/// team the people directory gives them, and for each agent asked about, the person whose delegation
+/// it runs under (`runs_for`, null when no delegation matches). Nothing here is written to the log. A
+/// strict-privacy log holds agent ids as pseudonyms, which no delegation can match, so it answers with
+/// empty lists and `strict: true`, since half an answer would mislead.
+fn people(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
+    let req: PeopleRequest = match serde_json::from_slice(body) {
+        Ok(r) => r,
+        Err(_) => return bad("body must name only agents, a list of agent ids"),
+    };
+    if req.agents.len() > MAX_RECEIPTS || !req.agents.iter().all(|a| field_ok(a, MAX_FIELD)) {
+        return bad("agents must be at most 1000 ids, each non-empty and at most 512 bytes");
+    }
+    let strict = match lock(state) {
+        Ok(g) => g.log.is_strict(),
+        Err(e) => return e,
+    };
+    if strict {
+        return (200, json!({"strict": true, "people": [], "agents": []}));
+    }
+    let agents: Vec<serde_json::Value> = req
+        .agents
+        .iter()
+        .map(|a| json!({"id": a, "runs_for": state.policy.sponsor(a)}))
+        .collect();
+    (
+        200,
+        json!({"strict": false, "people": state.policy.people_directory(), "agents": agents}),
     )
 }
 

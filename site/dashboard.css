@@ -53,6 +53,12 @@
 .lv-2 { background: var(--level-2); }
 .none { color: var(--label-2); font-size: var(--s-small); white-space: nowrap; }
 .grid-table .team th { padding-top: 24px; color: var(--label-2); font-weight: 500; }
+/* Counts read down a column, so they line up on the right. */
+.dash .teams-table { max-width: 880px; }
+.teams-table tbody th, .teams-table tfoot th { white-space: nowrap; }
+.teams-table td, .teams-table thead th + th { text-align: right; }
+.teams-table td:last-child, .teams-table thead th:last-child { padding-right: 0; }
+.teams-table tfoot th, .teams-table tfoot td { font-weight: 600; border-top: 1px solid var(--separator); }
 
 .fine { color: var(--label-2); font-size: var(--s-small); max-width: 70ch; margin: 16px 0 0; }
 .events, .queue, .export { list-style: none; padding: 0; margin: 0; }

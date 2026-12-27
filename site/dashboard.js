@@ -1,7 +1,8 @@
 // The team dashboard: four views of one receipt log, computed here from the receipts alone, plus the
 // directory that names who is behind each pseudonym (the same split `people.directory` makes).
 // On the site it reads a sample log. Served by `mohar dashboard` (body data-source="live") it reads
-// the team's own log through `api/log`, with trust standings as the daemon reports them.
+// the team's own log through `api/log`, with trust standings as the daemon reports them and names,
+// titles and teams from the policy's people directory.
 'use strict';
 (async () => {
   const $ = id => document.getElementById(id);
@@ -60,12 +61,24 @@
   }
   const log = lines.map(l => JSON.parse(l));
   if (live) {
-    // Receipts name ids only. Until a people directory names them (issue 316), each id stands for itself.
-    const ids = new Set();
+    // Receipts name ids only. The daemon says who is behind each one from the people directory; an id
+    // it names nobody for stands for itself, and an agent with no delegation belongs to no team.
+    const known = meta.people;
+    if (!known || !Array.isArray(known.people) || !Array.isArray(known.agents)) {
+      stop('mohar dashboard sent no list of people, so nobody can be named. Nothing is shown.');
+      return;
+    }
+    const listed = new Map(known.people.map(p => [p.id, p]));
+    const ids = new Set(listed.keys());
     for (const r of log) for (const id of [...(r.decision.to || []), r.person && r.person.by, r.verification && r.verification.reviewer]) if (id) ids.add(id);
-    dir = { people: [...ids].sort().map(id => ({ id, name: id, role: 'Person' })), agents: [], budget_per_hour: null };
+    dir = {
+      people: [...ids].sort().map(id => { const p = listed.get(id) || {}; return { id, name: p.name || id, role: p.title || null, team: p.team || null }; }),
+      agents: known.agents.filter(a => a.runs_for), budget_per_hour: null, strict: known.strict === true,
+    };
   }
-  const person = id => dir.people.find(p => p.id === id) || { id, name: id, role: 'Person' };
+  const person = id => dir.people.find(p => p.id === id) || { id, name: id, role: null, team: null };
+  // A person as the pickers show them: name and role when the directory gives both.
+  const label = p => (p.role ? `${p.name}, ${live ? p.role : p.role.toLowerCase()}` : p.name);
   const ownerOf = new Map(dir.agents.map(a => [a.id, person(a.runs_for)]));
   const agentOf = new Map(dir.agents.map(a => [a.runs_for, a.id]));
   const agentName = id => (ownerOf.has(id) ? `${ownerOf.get(id).name}'s agent` : id);
@@ -131,11 +144,11 @@
     return Math.min(c.n / bar.n, lb / bar.lb, days / bar.days, 1);
   };
 
-  // Developer. On a live log the choice is the agent itself, since no directory says who runs it.
+  // Developer. On a live log the choice is the agent itself, named by its person where a delegation says.
   const devWho = $('dev-who');
   if (live) {
     devWho.parentElement.firstChild.textContent = 'Agent ';
-    for (const a of [...new Set(log.map(r => r.agent.id))].sort()) devWho.append(new Option(a, a));
+    for (const a of [...new Set(log.map(r => r.agent.id))].sort()) devWho.append(new Option(ownerOf.has(a) ? `${ownerOf.get(a).name}: ${a}` : a, a));
   } else {
     for (const p of dir.people.filter(p => agentOf.has(p.id))) devWho.append(new Option(`${p.name}, ${p.role.toLowerCase()}`, p.id));
     devWho.value = dir.people.find(p => p.role === 'Intern').id;
@@ -184,7 +197,7 @@
   // Reviewer.
   const revWho = $('rev-who');
   const reviewers = dir.people.filter(p => decisions.some(r => r.decision.to && r.decision.to.includes(p.id)));
-  for (const p of reviewers) revWho.append(new Option(live ? p.id : `${p.name}, ${p.role.toLowerCase()}`, p.id));
+  for (const p of reviewers) revWho.append(new Option(label(p), p.id));
   if (live) $('dev-note').textContent = 'Levels and outcome counts come from the daemon. It fades old evidence with a 30-day half-life, which is why outcomes read as weighted.';
   if (live) $('rev-note').textContent = 'Answer with the command under each question. The answer is written as a receipt, bound to the hash of the exact action, and shows here when you reload.';
   const done = new Set();
@@ -289,8 +302,32 @@
     });
     $('mgr-plot').append(svg);
     tip.textContent = 'Point at a week for its figures.';
-    // Levels grid: rows are agents grouped by team, columns the capabilities that can be earned. A live
-    // log has no teams until a directory names them, so its agents sit in one group under their ids.
+    // Teams: each agent counts toward the team of the person it runs for. An agent with no such person,
+    // or whose person the directory gives no team, is unassigned; nothing is guessed.
+    const UNASSIGNED = 'Unassigned';
+    const teamOf = agent => (ownerOf.get(agent) || {}).team || UNASSIGNED;
+    const agents = live ? [...new Set(log.map(r => r.agent.id))].sort() : dir.agents.map(a => a.id);
+    const teams = [...new Set([...dir.people.map(p => p.team).filter(Boolean).filter(t => agents.some(a => teamOf(a) === t)), ...agents.map(teamOf)])];
+    teams.sort((a, b) => (a === UNASSIGNED) - (b === UNASSIGNED));
+    const sums = list => ({
+      agents: list.length,
+      decisions: decisions.filter(r => list.includes(r.agent.id)).length,
+      asked: decisions.filter(r => r.decision.result === 'escalate' && list.includes(r.agent.id)).length,
+      failed: outcomes.filter(r => r.verification.result === 'fail' && list.includes(r.agent.id)).length,
+      earned: list.reduce((n, a) => n + capsOf(a).filter(c => c.level > 0).length, 0),
+    });
+    const teamRow = (name, x) => {
+      const tr = el('tr'); const th = el('th', null, name); th.scope = 'row'; tr.append(th);
+      for (const k of ['agents', 'decisions', 'asked', 'failed', 'earned']) tr.append(el('td', null, num(x[k])));
+      return tr;
+    };
+    for (const t of teams) $('mgr-teams').tBodies[0].append(teamRow(t, sums(agents.filter(a => teamOf(a) === t))));
+    $('mgr-teams').tFoot.append(teamRow('All teams', sums(agents)));
+    const note = $('mgr-teams-note');
+    if (dir.strict) note.textContent = 'This log is in strict privacy mode: agents and people stay pseudonyms, so nobody is named and no agent is grouped by team.';
+    else if (teams.includes(UNASSIGNED)) note.textContent = 'Teams come from the people directory. An agent is unassigned when no delegation in the policy names the person it runs for, or the directory gives that person no team.';
+    // Levels grid: rows are agents grouped by team, the same teams as above, columns the capabilities
+    // that can be earned.
     const earnable = live
       ? [...new Set(meta.trust.filter(t => t.risk !== 'none' && (t.next || t.level > 0)).map(t => t.capability))].sort()
       : [...new Set([...cell.values()].map(c => c.cap))].filter(c => !GATED[c] && !HIGH[c] && !NONE[c]).sort();
@@ -298,9 +335,8 @@
     for (const c of earnable) { const th = el('th'); th.scope = 'col'; th.append(el('code', null, c)); head.append(th); }
     $('mgr-grid').tHead.append(head);
     const body = $('mgr-grid').tBodies[0];
-    const groups = live
-      ? [['Not grouped by team yet', [...new Set(log.map(r => r.agent.id))].sort().map(a => [a, a])]]
-      : [...new Set(dir.people.map(p => p.team))].map(team => [team, dir.people.filter(p => p.team === team && agentOf.has(p.id)).map(p => [`${p.name}, ${p.role.toLowerCase()}`, agentOf.get(p.id)])]);
+    const rowName = a => (live ? (ownerOf.has(a) ? agentName(a) : a) : label(ownerOf.get(a)));
+    const groups = teams.map(t => [t, agents.filter(a => teamOf(a) === t).map(a => [rowName(a), a])]);
     for (const [team, members] of groups) {
       const tr = el('tr', 'team'); const th = el('th', null, team); th.colSpan = earnable.length + 1; th.scope = 'rowgroup'; tr.append(th); body.append(tr);
       for (const [name, agent] of members) {

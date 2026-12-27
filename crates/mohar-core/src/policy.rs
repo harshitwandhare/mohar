@@ -109,6 +109,32 @@ struct People {
     /// reporting lines are read from its enterprise `manager` links.
     #[serde(default)]
     directory: Option<PathBuf>,
+    /// What the export says about each person the policy names, by id. Filled in when the policy
+    /// loads; only the team dashboard reads it, and nothing in it is ever written to the log.
+    #[serde(skip)]
+    listed: BTreeMap<String, Listed>,
+}
+
+/// One person as the identity provider's export describes them.
+#[derive(Debug, Clone, Default)]
+struct Listed {
+    name: Option<String>,
+    title: Option<String>,
+    team: Option<String>,
+}
+
+/// A person the policy names, with what the people directory says about them. Fields the export
+/// doesn't give, or that there is no export for, are `None`; nothing is guessed.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct DirectoryPerson {
+    /// The id the policy and the log use.
+    pub id: String,
+    /// `displayName`, else `name.formatted`.
+    pub name: Option<String>,
+    /// `title`, as the export gives it.
+    pub title: Option<String>,
+    /// The enterprise `department`; without one, the direct manager's team, named after them.
+    pub team: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -467,6 +493,28 @@ impl Policy {
         } else {
             1
         }
+    }
+
+    /// Every person the policy names (owners, then members, then those who delegate), once each, with
+    /// what the people directory says about them. Empty when the policy names nobody.
+    pub fn people_directory(&self) -> Vec<DirectoryPerson> {
+        let Some(p) = &self.people else {
+            return Vec::new();
+        };
+        let mut out: Vec<DirectoryPerson> = Vec::new();
+        for id in named_people(p) {
+            if out.iter().any(|d| d.id == *id) {
+                continue;
+            }
+            let l = p.listed.get(id).cloned().unwrap_or_default();
+            out.push(DirectoryPerson {
+                id: id.clone(),
+                name: l.name,
+                title: l.title,
+                team: l.team,
+            });
+        }
+        out
     }
 
     /// The person who handed this agent its authority, by the first matching delegation.
@@ -982,6 +1030,9 @@ struct ScimUser {
     name: String,
     active: bool,
     manager: Option<String>,
+    display: Option<String>,
+    title: Option<String>,
+    department: Option<String>,
 }
 
 /// One entry of the export's Resources list.
@@ -996,14 +1047,24 @@ fn scim_user(u: &serde_json::Value) -> Result<(String, ScimUser), String> {
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err("active is not true or false".into()),
     };
-    let ext = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
-    let manager = match scim_field(u, ext)? {
+    let formatted = match scim_field(u, "name")? {
         None | Some(Value::Null) => None,
-        Some(Value::Object(e)) => match scim_field(e, "manager")? {
-            None | Some(Value::Null) => None,
-            Some(Value::Object(m)) => scim_text(m, "value")?,
-            Some(_) => return Err("manager is not an object".into()),
-        },
+        Some(Value::Object(n)) => scim_text(n, "formatted")?,
+        Some(_) => return Err("name is not an object".into()),
+    };
+    let display = scim_text(u, "displayName")?.or(formatted);
+    let title = scim_text(u, "title")?;
+    let ext = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
+    let (manager, department) = match scim_field(u, ext)? {
+        None | Some(Value::Null) => (None, None),
+        Some(Value::Object(e)) => {
+            let manager = match scim_field(e, "manager")? {
+                None | Some(Value::Null) => None,
+                Some(Value::Object(m)) => scim_text(m, "value")?,
+                Some(_) => return Err("manager is not an object".into()),
+            };
+            (manager, scim_text(e, "department")?)
+        }
         Some(_) => return Err("the enterprise extension is not an object".into()),
     };
     Ok((
@@ -1012,6 +1073,9 @@ fn scim_user(u: &serde_json::Value) -> Result<(String, ScimUser), String> {
             name,
             active,
             manager,
+            display,
+            title,
+            department,
         },
     ))
 }
@@ -1078,7 +1142,38 @@ fn apply_directory(p: &mut People, path: &Path) -> Result<(), String> {
             _ => {}
         }
     }
+    let wanted: Vec<String> = named_people(p).cloned().collect();
+    for id in wanted {
+        let Some(u) = by_name.get(id.as_str()) else {
+            continue;
+        };
+        // A department is the team. Without one, the people under one manager are a team, named after
+        // that manager; a manager the export doesn't hold gives no team.
+        let team = u.department.clone().or_else(|| {
+            let m = by_id.get(u.manager.as_deref()?)?;
+            Some(format!(
+                "{}'s team",
+                m.display.as_deref().unwrap_or(&m.name)
+            ))
+        });
+        p.listed.insert(
+            id,
+            Listed {
+                name: u.display.clone(),
+                title: u.title.clone(),
+                team,
+            },
+        );
+    }
     Ok(())
+}
+
+/// Everyone the policy names, owners first, in the order written; a person can appear more than once.
+fn named_people(p: &People) -> impl Iterator<Item = &String> {
+    p.owners
+        .iter()
+        .chain(p.members.keys())
+        .chain(p.delegations.iter().map(|d| &d.from))
 }
 
 /// Every person named exists, nobody's id is empty or a pseudonym, and no reporting line loops.

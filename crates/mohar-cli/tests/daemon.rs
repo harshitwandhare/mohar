@@ -4381,3 +4381,130 @@ fn recent_receipts_follow_the_chain_and_bad_reads_are_refused() {
         "reads are POSTs with a JSON body, like every other endpoint"
     );
 }
+
+/// A policy whose people come from a SCIM export in the project root, beside the log directory.
+fn directory_policy(dir: &Path) -> Value {
+    let root = dir.parent().expect("project root");
+    let export = json!({"schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"], "Resources": [
+        {"id": "1", "userName": "user:dev-1", "displayName": "Zanele Quartermaine", "title": "Developer",
+         "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User": {"department": "Ledger Squad"}},
+        {"id": "2", "userName": "user:owner-1", "displayName": "Bartholomew Ironside"}]});
+    let name = format!(
+        "{}-users.json",
+        dir.file_name().and_then(|n| n.to_str()).expect("name")
+    );
+    std::fs::write(root.join(&name), export.to_string()).expect("export");
+    json!({"version": 1,
+        "capabilities": {"fs.edit.docs": {"risk": "medium", "reversible": true, "ceiling": 2}},
+        "rules": [{"tools": ["Edit"], "paths": ["**"], "capability": "fs.edit.docs"}],
+        "people": {"owners": ["user:owner-1"], "directory": name,
+                   "members": {"user:dev-1": {"holds": ["fs.edit.docs"]}},
+                   "delegations": [{"agent": "agent:claude-code/docs-*", "from": "user:dev-1"}]}})
+}
+
+#[test]
+fn people_come_from_the_directory_and_no_name_enters_the_log() {
+    let dir = fresh_log("people");
+    std::fs::write(dir.join("policy.json"), directory_policy(&dir).to_string()).expect("policy");
+    let d = Daemon::start(&dir, &[]);
+    let docs = "agent:claude-code/docs-writer";
+    let other = "agent:codex/stray";
+    let b = json!({"agent": docs, "tool": "Edit", "target": "docs/a.md", "args_sha256": SHA});
+    let (_, q) = post(d.port, "/v1/decide", &b.to_string());
+    assert_eq!(q["result"], "escalate", "{q}");
+    let (_, e) = post(
+        d.port,
+        "/v1/escalation",
+        &json!({"receipt_seq": q["receipt_seq"]}).to_string(),
+    );
+    let (s, a) = post(
+        d.port,
+        "/v1/approve",
+        &json!({"receipt_seq": q["receipt_seq"], "by": "user:dev-1", "action_sha256": e["action_sha256"]}).to_string(),
+    );
+    assert_eq!(s, 200, "{a}");
+
+    let (s, v) = post(
+        d.port,
+        "/v1/people",
+        &json!({"agents": [docs, other]}).to_string(),
+    );
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["strict"], false);
+    assert_eq!(
+        v["people"],
+        json!([
+            {"id": "user:owner-1", "name": "Bartholomew Ironside", "title": null, "team": null},
+            {"id": "user:dev-1", "name": "Zanele Quartermaine", "title": "Developer", "team": "Ledger Squad"}
+        ])
+    );
+    // An agent is someone's only through a delegation in the policy; the rest belong to nobody.
+    assert_eq!(
+        v["agents"],
+        json!([{"id": docs, "runs_for": "user:dev-1"}, {"id": other, "runs_for": null}])
+    );
+
+    for wrong in [
+        "{}",
+        "[]",
+        r#"{"agents": "x"}"#,
+        r#"{"agents": [""]}"#,
+        r#"{"agents": [1]}"#,
+        r#"{"agents": [], "x": 1}"#,
+    ] {
+        assert_eq!(post(d.port, "/v1/people", wrong).0, 400, "{wrong}");
+    }
+    let many: Vec<String> = (0..1001).map(|i| format!("agent:x/{i}")).collect();
+    assert_eq!(
+        post(d.port, "/v1/people", &json!({"agents": many}).to_string()).0,
+        400
+    );
+    let long = "a".repeat(513);
+    assert_eq!(
+        post(d.port, "/v1/people", &json!({"agents": [long]}).to_string()).0,
+        400
+    );
+    d.stop();
+
+    // The log holds ids only: no name, title or team from the export is in any file it wrote.
+    for entry in std::fs::read_dir(&dir).expect("log dir") {
+        let path = entry.expect("entry").path();
+        if path.file_name().is_some_and(|n| n == "policy.json") || path.is_dir() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&std::fs::read(&path).expect("read")).to_string();
+        for name in [
+            "Zanele",
+            "Quartermaine",
+            "Bartholomew",
+            "Ironside",
+            "Ledger Squad",
+            "Developer",
+        ] {
+            assert!(!text.contains(name), "{name} in {}", path.display());
+        }
+    }
+}
+
+#[test]
+fn a_strict_privacy_log_names_no_people_or_teams() {
+    let dir =
+        std::env::temp_dir().join(format!("mohar-daemon-people-strict-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let ok = Command::new(BIN)
+        .arg("--dir")
+        .arg(&dir)
+        .args(["init", "--strict-privacy"])
+        .status()
+        .expect("init");
+    assert!(ok.success());
+    std::fs::write(dir.join("policy.json"), directory_policy(&dir).to_string()).expect("policy");
+    let d = Daemon::start(&dir, &[]);
+    let (s, v) = post(
+        d.port,
+        "/v1/people",
+        &json!({"agents": ["agent:claude-code/docs-writer"]}).to_string(),
+    );
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v, json!({"strict": true, "people": [], "agents": []}));
+}

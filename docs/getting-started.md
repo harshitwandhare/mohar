@@ -96,8 +96,9 @@ mohar dashboard
 Open that address in a browser. It shows your own log through four views, the same ones the
 [sample dashboard](https://mohar-liard.vercel.app/dashboard.html) shows on made-up data. A developer
 sees what an agent has earned, a reviewer sees what is waiting on them with the command that answers
-it, a manager sees asks per 1,000 actions and levels by agent, and a project lead sees the chain
-checked. The page names the log directory and the hash of the newest receipt it shows.
+it, a manager sees asks per 1,000 actions and each team's figures, and a project lead sees the chain
+checked. If the policy names a `people.directory`, people show by name and agents are grouped by the
+team of the person they run for. The page names the log directory and the hash of the newest receipt it shows.
 
 The dashboard listens on this machine only and loads nothing from the internet. Before it shows
 anything, it checks every receipt's signature against `.mohar/public.key`. If the daemon is down, or

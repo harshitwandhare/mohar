@@ -239,3 +239,175 @@ fn a_directory_file_that_is_missing_is_refused() {
     .expect_err("missing export");
     assert!(e.to_string().contains("users.json"), "{e}");
 }
+
+// ---- Names, titles and teams for the team dashboard (issue 316) ----
+
+use mohar_core::policy::DirectoryPerson;
+
+/// A user with the fields the dashboard shows: a display name, a title, and a department or a manager.
+fn named(
+    id: &str,
+    user_name: &str,
+    display: &str,
+    title: &str,
+    team: Option<&str>,
+    manager: Option<&str>,
+) -> String {
+    let mut ext = Vec::new();
+    if let Some(t) = team {
+        ext.push(format!(r#""department": "{t}""#));
+    }
+    if let Some(m) = manager {
+        ext.push(format!(r#""manager": {{"value": "{m}"}}"#));
+    }
+    format!(
+        r#"{{"id": "{id}", "userName": "{user_name}", "displayName": "{display}", "title": "{title}",
+            "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User": {{{}}}}}"#,
+        ext.join(", ")
+    )
+}
+
+fn person(
+    id: &str,
+    name: Option<&str>,
+    title: Option<&str>,
+    team: Option<&str>,
+) -> DirectoryPerson {
+    DirectoryPerson {
+        id: id.into(),
+        name: name.map(Into::into),
+        title: title.map(Into::into),
+        team: team.map(Into::into),
+    }
+}
+
+#[test]
+fn each_person_the_policy_names_gets_a_name_title_and_team_from_the_export() {
+    let users = format!(
+        "[{}, {}, {}, {}]",
+        named(
+            "1",
+            "user:dev-1",
+            "Sam Okafor",
+            "Developer",
+            None,
+            Some("3")
+        ),
+        named(
+            "3",
+            "user:lead-1",
+            "Lena Fischer",
+            "Senior engineer",
+            Some("Platform"),
+            Some("4")
+        ),
+        named(
+            "4",
+            "user:vp-1",
+            "Vera Park",
+            "VP",
+            Some("Engineering"),
+            None
+        ),
+        // Listed in the export but named nowhere in the policy: not one of the people shown.
+        named(
+            "5",
+            "user:other",
+            "Ola Nowak",
+            "Developer",
+            Some("Sales tools"),
+            None
+        ),
+    );
+    let p = load(&users, MEMBERS).expect("valid");
+    assert_eq!(
+        p.people_directory(),
+        vec![
+            // An owner the export doesn't list: the id alone, and no team.
+            person("user:owner-1", None, None, None),
+            // No department: the team is the direct manager's, by the manager's name.
+            person(
+                "user:dev-1",
+                Some("Sam Okafor"),
+                Some("Developer"),
+                Some("Lena Fischer's team")
+            ),
+            // A department wins over the manager chain.
+            person(
+                "user:lead-1",
+                Some("Lena Fischer"),
+                Some("Senior engineer"),
+                Some("Platform")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_person_with_neither_department_nor_manager_has_no_team() {
+    let users = format!(
+        "[{}, {}]",
+        named("1", "user:dev-1", "Sam Okafor", "Developer", None, None),
+        r#"{"id": "3", "userName": "user:lead-1", "name": {"formatted": "Lena Fischer"}}"#,
+    );
+    let p = load(&users, MEMBERS).expect("valid");
+    let people = p.people_directory();
+    assert_eq!(
+        people[1],
+        person("user:dev-1", Some("Sam Okafor"), Some("Developer"), None)
+    );
+    // Without displayName the formatted name stands in; without a title there is none.
+    assert_eq!(
+        people[2],
+        person("user:lead-1", Some("Lena Fischer"), None, None)
+    );
+}
+
+#[test]
+fn without_a_directory_people_are_listed_by_id_only() {
+    let p = Policy::from_json(
+        r#"{"version": 1, "capabilities": {}, "rules": [],
+            "people": {"owners": ["user:o"], "members": {"user:m": {}},
+                       "delegations": [{"agent": "agent:x/*", "from": "user:m"}]}}"#,
+        &std::env::temp_dir(),
+    )
+    .expect("valid");
+    assert_eq!(
+        p.people_directory(),
+        vec![
+            person("user:o", None, None, None),
+            person("user:m", None, None, None)
+        ]
+    );
+    let none = Policy::from_json(
+        r#"{"version": 1, "capabilities": {}, "rules": []}"#,
+        &std::env::temp_dir(),
+    )
+    .expect("valid");
+    assert!(none.people_directory().is_empty());
+}
+
+#[test]
+fn names_titles_and_departments_of_the_wrong_type_are_refused() {
+    for (users, why) in [
+        (
+            r#"[{"id": "1", "userName": "user:dev-1", "displayName": 7}]"#,
+            "a numeric displayName",
+        ),
+        (
+            r#"[{"id": "1", "userName": "user:dev-1", "title": ""}]"#,
+            "an empty title",
+        ),
+        (
+            r#"[{"id": "1", "userName": "user:dev-1", "name": "Sam"}]"#,
+            "a name that isn't an object",
+        ),
+        (
+            r#"[{"id": "1", "userName": "user:dev-1",
+                "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User": {"department": ["a"]}}]"#,
+            "a department that isn't a string",
+        ),
+    ] {
+        assert!(load(users, MEMBERS).is_err(), "accepted {why}: {users}");
+    }
+}

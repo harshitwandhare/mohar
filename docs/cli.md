@@ -196,7 +196,7 @@ pass clears the first reviewer's flag, so their accepts count again and their bu
 fail keeps it. Either way it changes nothing about the agent. Open re-checks and cleared flags are rebuilt
 from the log on start.
 
-Two endpoints only read, for pages such as `mohar dashboard`. Like the rest they take a POST with a JSON
+Three endpoints only read, for pages such as `mohar dashboard`. Like the rest they take a POST with a JSON
 body. A browser asks the daemon before a page on another site may send one, the daemon refuses that
 check, and the request is never sent.
 
@@ -223,6 +223,13 @@ and `gap` is true when receipts after `after` are older than that and have to be
 itself. Both endpoints give `log`, the number of receipts and the hash of the last one, so a page can
 say which receipt its figures stop at. In strict privacy mode they show ids as the log holds them,
 which means pseudonyms.
+
+`/v1/people` takes `{"agents": [...]}`, up to 1,000 agent ids, and says who is who. `people` lists
+everyone the policy names (owners, then members, then those who delegate) with the `name`, `title` and
+`team` the people directory gives them, each null when it gives none. `agents` gives each id asked about
+with `runs_for`, the person whose delegation it runs under by the first matching delegation, or null.
+None of this is written to the log. A strict-privacy log answers `"strict": true` with both lists empty,
+because its agent ids are pseudonyms that no delegation can match.
 
 `/v1/person` records what a person did as a signed receipt (receipt spec section 5.1) and applies it:
 `promote` with `lesson` (the `failure` hash from a lesson) shares that lesson with every agent on its
@@ -415,6 +422,11 @@ nearest person up their chain of enterprise `manager` links who is also listed u
 between who aren't listed are passed over. A member the export doesn't contain keeps the `reports_to`
 written in the policy. Attribute names are matched without case, as SCIM does.
 
+The team dashboard also reads `displayName` (or `name.formatted`), `title` and the enterprise
+`department` of each person the policy names. A department is that person's team. Without one, the
+team is their direct manager's, named after the manager ("Asha Rao's team"). These stay in the daemon's
+memory and are never written to the log.
+
 ```json
 "people": {
   "owners": ["user:owner-1"],
@@ -517,8 +529,8 @@ and reads it through the daemon at `--daemon` (default `http://127.0.0.1:7878`).
 stylesheets and script are built into the binary and run under the same Content-Security-Policy as the
 site. The page loads nothing from another host.
 
-The page asks `GET /api/log`. The dashboard then asks the daemon for its newest 1,000 receipts and for
-`/v1/trust`, checks each receipt's signature against the log's `public.key` and each link of the chain
+The page asks `GET /api/log`. The dashboard then asks the daemon for its newest 1,000 receipts, for
+`/v1/trust` and for `/v1/people` about the agents in those receipts, checks each receipt's signature against the log's `public.key` and each link of the chain
 between them, and answers with the receipts in canonical form, so the page can check the chain again
 by hashing each line. The answer names the log directory, the daemon, the public key, the number of
 receipts in the log and the newest hash. If the daemon doesn't answer, answers with an error, or sends a
@@ -527,9 +539,12 @@ sentence and no figures.
 
 Only loopback addresses are accepted. Requests must use GET and carry a `Host` header naming the
 dashboard's own address (`127.0.0.1:<port>` or `localhost:<port>`). Any other host is refused with 403,
-so a page on another site can't read the log by pointing a name of its own at 127.0.0.1. Teams and
-names come from the people directory in a later release. Until then the views show agent and person
-ids as the log holds them.
+so a page on another site can't read the log by pointing a name of its own at 127.0.0.1.
+
+Names, titles and teams come from `people.directory`. The manager's view groups agents by the team of
+the person each one runs for, with a row per team and a total row. An agent no delegation names a
+person for, or whose person the directory gives no team, is shown as unassigned. Without a directory,
+or on a strict-privacy log, the views show ids as the log holds them.
 
 ## `mohar approve <seq> --by <id> [--yes] [--daemon <url>]` and `mohar refuse ... [--wrong]`
 
