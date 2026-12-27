@@ -1090,6 +1090,12 @@ test('the home page links each role to its own view of the dashboard, and the ad
     const card = (await page.locator(`.role-card[data-tab="tab-${id}"] .rc-line`).innerText()).replace('checked here', 'checked in your browser');
     expect(lines[roles.findIndex(r => r[1] === hash)]).toBe(card);
   }
+  // What the manager's line promises is on the manager's view: the asks figure and a row for each team.
+  expect(lines[2]).toContain('per 1,000 actions');
+  expect(lines[2]).toContain('by team');
+  await expect(page.locator('#view-mgr h3', { hasText: 'By team' })).toHaveCount(1);
+  await expect(statValue(page, 'view-mgr', 'per 1,000 actions')).toHaveCount(1);
+  expect(await page.locator('#mgr-teams tbody tr').count()).toBeGreaterThan(1);
   // Choosing a view puts its name in the address, and a name the page doesn't know opens the first view.
   await page.getByRole('tab', { name: 'Reviewer' }).click();
   await expect(page).toHaveURL(/dashboard\.html#reviewer$/);
