@@ -1672,7 +1672,7 @@ The first reviewer can't re-check their own accept (403), and an accept that isn
 pass clears the first reviewer's flag, so their accepts count again and their budget is whole again. A
 fail keeps it. Either way it changes nothing about the agent. Open re-checks and cleared flags are rebuilt
 from the log on start.</p>
-<p>Two endpoints only read, for pages such as <code>mohar dashboard</code>. Like the rest they take a POST with a JSON
+<p>Three endpoints only read, for pages such as <code>mohar dashboard</code>. Like the rest they take a POST with a JSON
 body. A browser asks the daemon before a page on another site may send one, the daemon refuses that
 check, and the request is never sent.</p>
 <p><code>/v1/trust</code> reports every agent and capability on record at the moment <code>at</code>. <code>risk</code>, <code>reversible</code> and
@@ -1697,6 +1697,12 @@ and <code>gap</code> is true when receipts after <code>after</code> are older th
 itself. Both endpoints give <code>log</code>, the number of receipts and the hash of the last one, so a page can
 say which receipt its figures stop at. In strict privacy mode they show ids as the log holds them,
 which means pseudonyms.</p>
+<p><code>/v1/people</code> takes <code>{"agents": [...]}</code>, up to 1,000 agent ids, and says who is who. <code>people</code> lists
+everyone the policy names (owners, then members, then those who delegate) with the <code>name</code>, <code>title</code> and
+<code>team</code> the people directory gives them, each null when it gives none. <code>agents</code> gives each id asked about
+with <code>runs_for</code>, the person whose delegation it runs under by the first matching delegation, or null.
+None of this is written to the log. A strict-privacy log answers <code>"strict": true</code> with both lists empty,
+because its agent ids are pseudonyms that no delegation can match.</p>
 <p><code>/v1/person</code> records what a person did as a signed receipt (receipt spec section 5.1) and applies it:
 <code>promote</code> with <code>lesson</code> (the <code>failure</code> hash from a lesson) shares that lesson with every agent on its
 capability. <code>withdraw</code> with <code>lesson</code> takes a lesson the person judged wrong away from its agent and the
@@ -1861,6 +1867,10 @@ SCIM server), relative to the project root. Members are matched by <code>userNam
 nearest person up their chain of enterprise <code>manager</code> links who is also listed under <code>members</code>. People in
 between who aren't listed are passed over. A member the export doesn't contain keeps the <code>reports_to</code>
 written in the policy. Attribute names are matched without case, as SCIM does.</p>
+<p>The team dashboard also reads <code>displayName</code> (or <code>name.formatted</code>), <code>title</code> and the enterprise
+<code>department</code> of each person the policy names. A department is that person's team. Without one, the
+team is their direct manager's, named after the manager ("Asha Rao's team"). These stay in the daemon's
+memory and are never written to the log.</p>
 <div class="highlight"><pre><span></span><code><span class="nt">"people"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"owners"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"user:owner-1"</span><span class="p">],</span>
 <span class="w">  </span><span class="nt">"directory"</span><span class="p">:</span><span class="w"> </span><span class="s2">".mohar/users.json"</span><span class="p">,</span>
@@ -1940,8 +1950,8 @@ given one by <code>receipt_seq</code>. <code>call_id</code>s live only for the l
 and reads it through the daemon at <code>--daemon</code> (default <code>http://127.0.0.1:7878</code>). The page, its
 stylesheets and script are built into the binary and run under the same Content-Security-Policy as the
 site. The page loads nothing from another host.</p>
-<p>The page asks <code>GET /api/log</code>. The dashboard then asks the daemon for its newest 1,000 receipts and for
-<code>/v1/trust</code>, checks each receipt's signature against the log's <code>public.key</code> and each link of the chain
+<p>The page asks <code>GET /api/log</code>. The dashboard then asks the daemon for its newest 1,000 receipts, for
+<code>/v1/trust</code> and for <code>/v1/people</code> about the agents in those receipts, checks each receipt's signature against the log's <code>public.key</code> and each link of the chain
 between them, and answers with the receipts in canonical form, so the page can check the chain again
 by hashing each line. The answer names the log directory, the daemon, the public key, the number of
 receipts in the log and the newest hash. If the daemon doesn't answer, answers with an error, or sends a
@@ -1949,9 +1959,11 @@ receipt that doesn't verify, <code>/api/log</code> answers 502 with a sentence s
 sentence and no figures.</p>
 <p>Only loopback addresses are accepted. Requests must use GET and carry a <code>Host</code> header naming the
 dashboard's own address (<code>127.0.0.1:&lt;port&gt;</code> or <code>localhost:&lt;port&gt;</code>). Any other host is refused with 403,
-so a page on another site can't read the log by pointing a name of its own at 127.0.0.1. Teams and
-names come from the people directory in a later release. Until then the views show agent and person
-ids as the log holds them.</p>
+so a page on another site can't read the log by pointing a name of its own at 127.0.0.1.</p>
+<p>Names, titles and teams come from <code>people.directory</code>. The manager's view groups agents by the team of
+the person each one runs for, with a row per team and a total row. An agent no delegation names a
+person for, or whose person the directory gives no team, is shown as unassigned. Without a directory,
+or on a strict-privacy log, the views show ids as the log holds them.</p>
 <h2 id="mohar-approve-seq-by-id-yes-daemon-url-and-mohar-refuse-wrong"><code>mohar approve &lt;seq&gt; --by &lt;id&gt; [--yes] [--daemon &lt;url&gt;]</code> and <code>mohar refuse ... [--wrong]</code><a class="headerlink" href="#mohar-approve-seq-by-id-yes-daemon-url-and-mohar-refuse-wrong" title="Permanent link">&para;</a></h2>
 <p>Answer an escalation as one of the people it was routed to. The command reads it from the daemon
 (<code>/v1/escalation</code>, which changes nothing) and prints the agent, the exact action, its SHA-256, who was
