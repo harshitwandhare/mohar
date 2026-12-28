@@ -10,6 +10,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "=0.4.13"
 mohar-core = { path = "../crates/mohar-core" }
+serde = { version = "1.0", features = ["derive"] }
 serde_jcs = "0.4"
 serde_json = "1.0"
 sha2 = "0.11"
@@ -48,6 +49,13 @@ bench = false
 [[bin]]
 name = "mcp_client"
 path = "fuzz_targets/mcp_client.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "daemon_request"
+path = "fuzz_targets/daemon_request.rs"
 test = false
 doc = false
 bench = false

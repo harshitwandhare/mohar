@@ -208,6 +208,7 @@ version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
  "mohar-core",
+ "serde",
  "serde_jcs",
  "serde_json",
  "sha2",
