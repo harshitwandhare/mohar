@@ -34,7 +34,7 @@ use serde_json::json;
 /// Largest request head (request line and headers) the daemon reads.
 const MAX_HEAD: usize = 8 * 1024;
 /// Largest request body: a decision or an outcome is a few hundred bytes.
-const MAX_BODY: usize = 64 * 1024;
+pub(crate) const MAX_BODY: usize = 64 * 1024;
 /// Longest value accepted in an identifier field.
 const MAX_FIELD: usize = 512;
 /// Longest target (a path, a branch, a command line).
@@ -88,7 +88,7 @@ struct Pending {
     decision: Decision,
 }
 
-struct State {
+pub(crate) struct State {
     log: Mutex<Inner>,
     policy: Policy,
     /// The log directory, absolute. The daemon writes there during every task, so it is never part of
@@ -159,27 +159,30 @@ pub fn serve(dir: &Path, cfg: Config) -> Result<(), String> {
             cfg.addr
         ));
     }
-    let policy = load_policy(dir)?;
-    let telemetry = cfg
-        .otlp_endpoint
-        .as_deref()
-        .map(Telemetry::start)
-        .transpose()?;
-    let mut log = FileLog::open(dir).map_err(|e| e.to_string())?;
-    log.set_segment_bytes(cfg.segment_bytes);
-    let (pending, ledger, lessons, approvals, predictions, load, rechecks, walks, recent) =
-        replay(dir, &policy, &log)?;
+    let state = Arc::new(open(
+        dir,
+        cfg.segment_bytes,
+        cfg.otlp_endpoint.as_deref(),
+        cfg.max_inflight,
+    )?);
     let listener = TcpListener::bind(cfg.addr).map_err(|e| format!("{}: {e}", cfg.addr))?;
     let local = listener.local_addr().map_err(|e| e.to_string())?;
     // Nobody may be reading stdout (a closed pipe on Windows); the daemon must not die over that.
     let mut out = std::io::stdout();
     let _ = writeln!(out, "listening on {local}");
-    if !pending.is_empty() {
-        let mut seqs: Vec<u64> = pending.keys().copied().collect();
+    let (mut seqs, mut overdue) = {
+        // Nothing has run yet that could have poisoned the lock.
+        let inner = state
+            .log
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let seqs: Vec<u64> = inner.pending.keys().copied().collect();
+        (seqs, inner.ledger.overdue(now_secs()))
+    };
+    if !seqs.is_empty() {
         seqs.sort_unstable();
         let _ = writeln!(out, "{}", pending_summary(&seqs));
     }
-    let mut overdue = ledger.overdue(now_secs());
     overdue.sort();
     for (agent, capability) in &overdue {
         let _ = writeln!(out, "{}", overdue_notice(agent, capability));
@@ -194,34 +197,6 @@ pub fn serve(dir: &Path, cfg: Config) -> Result<(), String> {
         });
     }
 
-    // Resolved the way the policy resolves its root (following symlinks, and in the long-path form on
-    // Windows), so the two can be compared.
-    let log_dir = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let review_seed = log.review_seed();
-    let state = Arc::new(State {
-        review_seed,
-        log_dir,
-        log: Mutex::new(Inner {
-            log,
-            pending,
-            ledger,
-            lessons,
-            approvals,
-            predictions,
-            load,
-            walks,
-            rechecks,
-            recent,
-            tasks: HashMap::new(),
-            ran: HashSet::new(),
-            baselines: HashMap::new(),
-            calls: HashMap::new(),
-        }),
-        inflight: AtomicUsize::new(0),
-        max_inflight: cfg.max_inflight,
-        policy,
-        telemetry,
-    });
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let _ = stream.set_read_timeout(Some(cfg.io_timeout));
@@ -245,6 +220,50 @@ pub fn serve(dir: &Path, cfg: Config) -> Result<(), String> {
         });
     }
     Ok(())
+}
+
+/// Open the log in `dir` and rebuild from it everything the daemon answers with. `serve` and the fuzz
+/// target for requests both start here.
+pub(crate) fn open(
+    dir: &Path,
+    segment_bytes: Option<u64>,
+    otlp_endpoint: Option<&str>,
+    max_inflight: usize,
+) -> Result<State, String> {
+    let policy = load_policy(dir)?;
+    let telemetry = otlp_endpoint.map(Telemetry::start).transpose()?;
+    let mut log = FileLog::open(dir).map_err(|e| e.to_string())?;
+    log.set_segment_bytes(segment_bytes);
+    let (pending, ledger, lessons, approvals, predictions, load, rechecks, walks, recent) =
+        replay(dir, &policy, &log)?;
+    // Resolved the way the policy resolves its root (following symlinks, and in the long-path form on
+    // Windows), so the two can be compared.
+    let log_dir = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let review_seed = log.review_seed();
+    Ok(State {
+        review_seed,
+        log_dir,
+        log: Mutex::new(Inner {
+            log,
+            pending,
+            ledger,
+            lessons,
+            approvals,
+            predictions,
+            load,
+            walks,
+            rechecks,
+            recent,
+            tasks: HashMap::new(),
+            ran: HashSet::new(),
+            baselines: HashMap::new(),
+            calls: HashMap::new(),
+        }),
+        inflight: AtomicUsize::new(0),
+        max_inflight,
+        policy,
+        telemetry,
+    })
 }
 
 /// The startup line telling a person that a remediation plan ran past its deadline: passes no longer
@@ -539,14 +558,24 @@ fn now_secs() -> u64 {
 }
 
 fn handle(stream: &mut TcpStream, state: &State) {
-    let (path, body) = match read_request(stream) {
-        Ok(req) => req,
-        Err((status, msg)) => {
-            respond(stream, status, &json!({ "error": msg }));
-            return drain(stream);
+    match exchange(state, stream) {
+        Ok((status, answer)) => respond(stream, status, &answer),
+        Err((status, answer)) => {
+            respond(stream, status, &answer);
+            drain(stream);
         }
-    };
-    let (status, answer) = match path.as_str() {
+    }
+}
+
+/// Read one request from `input` and answer it. `Err` holds the answer to a request the reader
+/// refused before any endpoint saw it, so the caller can drain what the client is still sending.
+pub(crate) fn exchange(
+    state: &State,
+    input: &mut impl Read,
+) -> Result<(u16, serde_json::Value), (u16, serde_json::Value)> {
+    let (path, body) =
+        read_request(input).map_err(|(status, msg)| (status, json!({ "error": msg })))?;
+    Ok(match path.as_str() {
         "/v1/decide" => decide(state, &body),
         "/v1/outcome" => outcome(state, &body),
         "/v1/verify" => verify_task(state, &body),
@@ -562,15 +591,14 @@ fn handle(stream: &mut TcpStream, state: &State) {
         "/v1/receipts" => receipts(state, &body),
         "/v1/people" => people(state, &body),
         _ => (404, json!({"error": "no such endpoint"})),
-    };
-    respond(stream, status, &answer);
+    })
 }
 
 type Failure = (u16, &'static str);
 
 /// Read one POST request. Only what the two endpoints need is accepted: a JSON body with a
 /// Content-Length, under fixed size limits.
-fn read_request(stream: &mut TcpStream) -> Result<(String, Vec<u8>), Failure> {
+fn read_request(stream: &mut impl Read) -> Result<(String, Vec<u8>), Failure> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
     let head_end = loop {

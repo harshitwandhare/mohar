@@ -42,17 +42,25 @@ Fuzzing (nightly toolchain, `cargo install --locked cargo-fuzz`), from the `fuzz
 cargo +nightly fuzz run chain_mutation -- -max_total_time=60
 ```
 
-The targets are `receipt_json`, `checkpoint_json`, `log_file`, `chain_mutation` and `mcp_client` (the
-MCP proxy's client side, with no daemon behind it). `mcp_client` starts from the inputs in
-`fuzz/seeds/mcp_client/` and the tokens in `fuzz/dicts/mcp_client.dict`, as CI runs it:
+The targets are `receipt_json`, `checkpoint_json`, `log_file`, `chain_mutation`, `mcp_client` (the
+MCP proxy's client side, with no daemon behind it) and `daemon_request` (requests to the daemon, from
+the request reader through every endpoint, on a fresh log per input). `mcp_client` and
+`daemon_request` start from the inputs in `fuzz/seeds/<target>/` and the tokens in
+`fuzz/dicts/<target>.dict`, as CI runs them:
 
 ```bash
 mkdir -p corpus/mcp_client && cp seeds/mcp_client/* corpus/mcp_client/
-cargo +nightly fuzz run mcp_client -- -max_total_time=60 -dict=dicts/mcp_client.dict
+cargo +nightly fuzz run mcp_client -- -max_total_time=60 -timeout=20 -dict=dicts/mcp_client.dict
 ```
 
+A `daemon_request` input is one byte that picks a plain or strict log, then requests separated by a
+line holding `--`. Each request starts with a byte that picks the endpoint and how the body is sent
+(see `request` in the target). It is slow, about 90 inputs a second, because every input opens a new
+log twice.
+
 A crash input lands in `fuzz/artifacts/`. Turn it into a regression test with the fix, under
-`crates/mohar-core/tests/` or, for `mcp_client`, in the tests of `crates/mohar-cli/src/mcp.rs`.
+`crates/mohar-core/tests/`, or in the tests of `crates/mohar-cli/src/mcp.rs` for `mcp_client` and
+`crates/mohar-cli/src/daemon.rs` for `daemon_request`.
 
 Site (Node 24):
 
