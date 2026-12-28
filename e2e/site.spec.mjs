@@ -686,6 +686,40 @@ test('the deadlines section gives only dates the compliance page gives, and says
   await expect(section.getByRole('link', { name: 'compliance page' })).toHaveAttribute('href', 'compliance.html');
 });
 
+// The day count is the only figure on the home page that depends on the reader's clock. It must be
+// worked out from the tile's own date, and a date that has passed must never show a count.
+test('each deadline says how many days away it is, from the date it shows', async ({ page }) => {
+  const now = '2026-12-28T23:30:00Z';
+  await page.clock.setFixedTime(new Date(now));
+  await page.goto('/');
+  const tiles = page.locator('section.deadlines .dl-tile');
+  await expect(tiles).toHaveCount(3);
+  const months = { January: 0, February: 1, March: 2, April: 3, May: 4, June: 5, July: 6, August: 7, September: 8, October: 9, November: 10, December: 11 };
+  const start = Date.UTC(2026, 11, 28);
+  for (const tile of await tiles.all()) {
+    const [d, m, y] = (await tile.locator('.dl-date').textContent()).replace(/\s+/g, ' ').trim().split(' ');
+    const days = Math.round((Date.UTC(Number(y), months[m], Number(d)) - start) / 86400000);
+    expect(days, 'the dates are all ahead of this clock').toBeGreaterThan(1);
+    const left = tile.locator('.dl-left');
+    await expect(left).toBeVisible();
+    await expect(left).toHaveText(`${days.toLocaleString('en-GB')}\u00a0days from today`);
+  }
+  await expect(tiles.first().locator('.dl-left')).toHaveText('339\u00a0days from today');
+
+  await page.clock.setFixedTime(new Date('2027-12-11T08:00:00Z'));
+  await page.reload();
+  await expect(tiles.locator('.dl-left')).toHaveText(['In force', 'Today', '235\u00a0days from today']);
+});
+
+test('without script the deadlines show their dates and no day count', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.locator('section.deadlines .dl-date').first()).toBeVisible();
+  for (const left of await page.locator('section.deadlines .dl-left').all()) await expect(left).toBeHidden();
+  await context.close();
+});
+
 test('the wordmark sits on the body size step', async ({ page }) => {
   await page.goto('/');
   const sizes = await page.evaluate(() => [

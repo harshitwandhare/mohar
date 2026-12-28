@@ -317,6 +317,8 @@ figcaption { color: var(--label-2); font-size: var(--s-small); margin-top: 10px;
 .dl-tile p { margin: 0; max-width: 38ch; }
 .dl-date { font-weight: var(--w-heavy); font-size: clamp(36px, 3.6vw, 56px); letter-spacing: -0.03em; line-height: 1; }
 .dl-date span { display: block; color: var(--label-2); }
+.dl-left { color: var(--label-2); font-size: var(--s-small); font-weight: var(--w-medium); }
+.dl-tile.now .dl-left { color: var(--seal-text); }
 .dl-rule { font-weight: var(--w-medium); font-size: var(--s-lead); margin-top: var(--sp-2); }
 .dl-gives { color: var(--label); }
 @media (max-width: 900px) {
