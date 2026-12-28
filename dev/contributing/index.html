@@ -1236,14 +1236,21 @@ every pull request and fails when one is clearly more than 20% slower:</p>
 <p>Fuzzing (nightly toolchain, <code>cargo install --locked cargo-fuzz</code>), from the <code>fuzz</code> directory:</p>
 <div class="highlight"><pre><span></span><code>cargo<span class="w"> </span>+nightly<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>chain_mutation<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span>
 </code></pre></div>
-<p>The targets are <code>receipt_json</code>, <code>checkpoint_json</code>, <code>log_file</code>, <code>chain_mutation</code> and <code>mcp_client</code> (the
-MCP proxy's client side, with no daemon behind it). <code>mcp_client</code> starts from the inputs in
-<code>fuzz/seeds/mcp_client/</code> and the tokens in <code>fuzz/dicts/mcp_client.dict</code>, as CI runs it:</p>
+<p>The targets are <code>receipt_json</code>, <code>checkpoint_json</code>, <code>log_file</code>, <code>chain_mutation</code>, <code>mcp_client</code> (the
+MCP proxy's client side, with no daemon behind it) and <code>daemon_request</code> (requests to the daemon, from
+the request reader through every endpoint, on a fresh log per input). <code>mcp_client</code> and
+<code>daemon_request</code> start from the inputs in <code>fuzz/seeds/&lt;target&gt;/</code> and the tokens in
+<code>fuzz/dicts/&lt;target&gt;.dict</code>, as CI runs them:</p>
 <div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>corpus/mcp_client<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>cp<span class="w"> </span>seeds/mcp_client/*<span class="w"> </span>corpus/mcp_client/
-cargo<span class="w"> </span>+nightly<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>mcp_client<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span><span class="w"> </span>-dict<span class="o">=</span>dicts/mcp_client.dict
+cargo<span class="w"> </span>+nightly<span class="w"> </span>fuzz<span class="w"> </span>run<span class="w"> </span>mcp_client<span class="w"> </span>--<span class="w"> </span>-max_total_time<span class="o">=</span><span class="m">60</span><span class="w"> </span>-timeout<span class="o">=</span><span class="m">20</span><span class="w"> </span>-dict<span class="o">=</span>dicts/mcp_client.dict
 </code></pre></div>
+<p>A <code>daemon_request</code> input is one byte that picks a plain or strict log, then requests separated by a
+line holding <code>--</code>. Each request starts with a byte that picks the endpoint and how the body is sent
+(see <code>request</code> in the target). It is slow, about 90 inputs a second, because every input opens a new
+log twice.</p>
 <p>A crash input lands in <code>fuzz/artifacts/</code>. Turn it into a regression test with the fix, under
-<code>crates/mohar-core/tests/</code> or, for <code>mcp_client</code>, in the tests of <code>crates/mohar-cli/src/mcp.rs</code>.</p>
+<code>crates/mohar-core/tests/</code>, or in the tests of <code>crates/mohar-cli/src/mcp.rs</code> for <code>mcp_client</code> and
+<code>crates/mohar-cli/src/daemon.rs</code> for <code>daemon_request</code>.</p>
 <p>Site (Node 24):</p>
 <div class="highlight"><pre><span></span><code>npm<span class="w"> </span>ci
 npx<span class="w"> </span>playwright<span class="w"> </span>install<span class="w"> </span>chromium
