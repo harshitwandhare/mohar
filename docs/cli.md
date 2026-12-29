@@ -228,8 +228,13 @@ which means pseudonyms.
 everyone the policy names (owners, then members, then those who delegate) with the `name`, `title` and
 `team` the people directory gives them, each null when it gives none. `agents` gives each id asked about
 with `runs_for`, the person whose delegation it runs under by the first matching delegation, or null.
-None of this is written to the log. A strict-privacy log answers `"strict": true` with both lists empty,
-because its agent ids are pseudonyms that no delegation can match.
+None of this is written to the log. A strict-privacy log answers `"strict": true` and uses ids the way
+its receipts do. The page asks by pseudonym, the daemon maps each one back through `identities.jsonl`
+to match delegations, and `runs_for` and every person in `people` are given by pseudonym. Only mappings
+still in that file count, read again on every request. Delete someone's line and they are named by
+nobody and nothing runs for them. A person who hasn't appeared in the log yet isn't listed either. A
+line whose pseudonym doesn't belong to its value is ignored, so editing the file can erase a mapping
+but never move one. No clear id is in the answer.
 
 `/v1/person` records what a person did as a signed receipt (receipt spec section 5.1) and applies it:
 `promote` with `lesson` (the `failure` hash from a lesson) shares that lesson with every agent on its
@@ -543,8 +548,10 @@ so a page on another site can't read the log by pointing a name of its own at 12
 
 Names, titles and teams come from `people.directory`. The manager's view groups agents by the team of
 the person each one runs for, with a row per team and a total row. An agent no delegation names a
-person for, or whose person the directory gives no team, is shown as unassigned. Without a directory,
-or on a strict-privacy log, the views show ids as the log holds them.
+person for, or whose person the directory gives no team, is shown as unassigned. Without a directory the
+views show ids as the log holds them. On a strict-privacy log they still show names and teams, for
+people whose mapping is in `identities.jsonl`. Anyone erased from it is shown by pseudonym, and the
+agents that run for them are unassigned.
 
 ## `mohar approve <seq> --by <id> [--yes] [--daemon <url>]` and `mohar refuse ... [--wrong]`
 

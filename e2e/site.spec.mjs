@@ -1263,13 +1263,20 @@ test('mohar dashboard groups agents by the teams the people directory gives, and
   await expect(page.locator('#dev-who option', { hasText: 'Sam Okafor: agent:claude-code/docs-writer' })).toHaveCount(1);
   await page.getByRole('tab', { name: 'Reviewer' }).click();
   await expect(page.locator('#rev-who option[value="user:owner-1"]')).toHaveText('Asha Rao, Engineering manager');
-  // A strict-privacy log names nobody: everything is unassigned and the page says why.
+  // A strict-privacy log still names people the daemon could map back, and the page says so.
+  const named = liveApi(); named.people = { ...named.people, strict: true };
+  await page.unrouteAll();
+  await liveReady(page, { body: JSON.stringify(named), contentType: 'application/json' });
+  await page.getByRole('tab', { name: 'Engineering manager' }).click();
+  expect(Object.keys(await teamTable(page))).toEqual(['Docs', 'Unassigned', 'All teams']);
+  await expect(page.locator('#mgr-teams-note')).toContainText('strict privacy mode');
+  // With everyone erased, nobody is named: everything is unassigned and the page says why.
   const strict = { ...liveApi(), people: { strict: true, people: [], agents: [] } };
   await page.unrouteAll();
   await liveReady(page, { body: JSON.stringify(strict), contentType: 'application/json' });
   await page.getByRole('tab', { name: 'Engineering manager' }).click();
   expect(Object.keys(await teamTable(page))).toEqual(['Unassigned', 'All teams']);
-  await expect(page.locator('#mgr-teams-note')).toContainText('strict privacy mode');
+  await expect(page.locator('#mgr-teams-note')).toContainText('erased from them');
   // An answer without the people list shows nothing rather than unnamed figures.
   const none = liveApi(); delete none.people;
   await page.unrouteAll();
