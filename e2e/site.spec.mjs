@@ -686,6 +686,25 @@ test('the deadlines section gives only dates the compliance page gives, and says
   await expect(section.getByRole('link', { name: 'compliance page' })).toHaveAttribute('href', 'compliance.html');
 });
 
+test('the AI Act deadline links to the view that shows the evidence for Articles 12 and 14', async ({ page }) => {
+  await page.goto('/');
+  const tile = page.locator('section.deadlines .dl-tile').first();
+  await expect(tile.locator('.dl-rule')).toContainText('AI Act');
+  const link = tile.getByRole('link', { name: 'project lead’s view' });
+  await expect(link).toHaveAttribute('href', 'dashboard.html#lead');
+  // The tile says the view runs on a sample, and the view it opens says so too.
+  await expect(tile).toContainText('sample log');
+  await link.click();
+  await page.waitForSelector('body[data-ready=true]');
+  await expect(page.getByRole('tab', { name: 'Project lead', exact: true })).toHaveAttribute('aria-selected', 'true');
+  for (const n of ['12', '14']) {
+    const art = page.locator('#view-lead .article', { hasText: `Article ${n}` });
+    await expect(art).toBeVisible();
+    await expect(art.locator('p').last()).not.toBeEmpty();
+  }
+  await expect(page.locator('body')).toContainText(/sample/i);
+});
+
 // The day count is the only figure on the home page that depends on the reader's clock. It must be
 // worked out from the tile's own date, and a date that has passed must never show a count.
 test('each deadline says how many days away it is, from the date it shows', async ({ page }) => {
