@@ -4487,7 +4487,7 @@ fn people_come_from_the_directory_and_no_name_enters_the_log() {
 }
 
 #[test]
-fn a_strict_privacy_log_names_no_people_or_teams() {
+fn a_strict_privacy_log_names_people_by_pseudonym_until_they_are_erased() {
     let dir =
         std::env::temp_dir().join(format!("mohar-daemon-people-strict-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -4499,12 +4499,120 @@ fn a_strict_privacy_log_names_no_people_or_teams() {
         .expect("init");
     assert!(ok.success());
     std::fs::write(dir.join("policy.json"), directory_policy(&dir).to_string()).expect("policy");
+    let docs = "agent:claude-code/docs-writer";
+    let stray = "agent:codex/stray";
     let d = Daemon::start(&dir, &[]);
-    let (s, v) = post(
-        d.port,
-        "/v1/people",
-        &json!({"agents": ["agent:claude-code/docs-writer"]}).to_string(),
+    for agent in [docs, stray] {
+        let b = json!({"agent": agent, "tool": "Edit", "target": "docs/a.md", "args_sha256": SHA});
+        let (_, q) = post(d.port, "/v1/decide", &b.to_string());
+        assert_eq!(q["result"], "escalate", "{q}");
+    }
+    d.stop();
+
+    // The page only sees what the log holds, so it asks by pseudonym.
+    let ids = dir.join("identities.jsonl");
+    let lines: Vec<Value> = std::fs::read_to_string(&ids)
+        .expect("identities")
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("line"))
+        .collect();
+    let ps = |clear: &str| -> String {
+        lines
+            .iter()
+            .find(|l| l["value"] == clear)
+            .and_then(|l| l["id"].as_str())
+            .unwrap_or_else(|| panic!("{clear} not in identities.jsonl"))
+            .to_string()
+    };
+    let (p_docs, p_stray, p_dev, p_owner) =
+        (ps(docs), ps(stray), ps("user:dev-1"), ps("user:owner-1"));
+    let ask = |port: u16| {
+        let (s, v) = post(
+            port,
+            "/v1/people",
+            &json!({"agents": [p_docs, p_stray, docs]}).to_string(),
+        );
+        assert_eq!(s, 200, "{v}");
+        v
+    };
+
+    let d = Daemon::start(&dir, &[]);
+    let v = ask(d.port);
+    assert_eq!(v["strict"], true);
+    assert_eq!(
+        v["people"],
+        json!([
+            {"id": p_owner, "name": "Bartholomew Ironside", "title": null, "team": null},
+            {"id": p_dev, "name": "Zanele Quartermaine", "title": "Developer", "team": "Ledger Squad"}
+        ])
     );
-    assert_eq!(s, 200, "{v}");
-    assert_eq!(v, json!({"strict": true, "people": [], "agents": []}));
+    // Delegations match the clear id behind the pseudonym; the answer names the person as the log
+    // does. A clear id isn't how a strict log names an agent, so it belongs to nobody.
+    assert_eq!(
+        v["agents"],
+        json!([
+            {"id": p_docs, "runs_for": p_dev},
+            {"id": p_stray, "runs_for": null},
+            {"id": docs, "runs_for": null}
+        ])
+    );
+    let text = v.to_string();
+    for clear in ["user:dev-1", "user:owner-1", "agent:codex"] {
+        assert!(!text.contains(clear), "{clear} in {text}");
+    }
+    d.stop();
+
+    // Erase the docs agent, and point the stray agent's pseudonym at a clear id a delegation would
+    // match: an edited line whose pseudonym isn't the value's own maps nothing back.
+    let kept: Vec<String> = lines
+        .iter()
+        .filter(|l| l["value"] != docs)
+        .map(|l| {
+            if l["value"] == stray {
+                json!({"id": l["id"], "value": "agent:claude-code/docs-forged"}).to_string()
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    std::fs::write(&ids, kept.join("\n") + "\n").expect("erase");
+    let d = Daemon::start(&dir, &[]);
+    let v = ask(d.port);
+    assert_eq!(
+        v["agents"],
+        json!([
+            {"id": p_docs, "runs_for": null},
+            {"id": p_stray, "runs_for": null},
+            {"id": docs, "runs_for": null}
+        ])
+    );
+    d.stop();
+
+    // An erased person isn't named, and nothing runs for them, even through an agent still listed.
+    let kept: Vec<String> = lines
+        .iter()
+        .filter(|l| l["value"] != "user:dev-1")
+        .map(|l| l.to_string())
+        .collect();
+    std::fs::write(&ids, kept.join("\n") + "\n").expect("erase");
+    let d = Daemon::start(&dir, &[]);
+    let v = ask(d.port);
+    assert_eq!(
+        v["people"],
+        json!([{"id": p_owner, "name": "Bartholomew Ironside", "title": null, "team": null}])
+    );
+    assert_eq!(v["agents"][0], json!({"id": p_docs, "runs_for": null}));
+    d.stop();
+    // Deleting the whole file erases everyone.
+    std::fs::remove_file(&ids).expect("erase all");
+    let d = Daemon::start(&dir, &[]);
+    assert_eq!(
+        ask(d.port),
+        json!({"strict": true, "people": [], "agents": [
+            {"id": p_docs, "runs_for": null},
+            {"id": p_stray, "runs_for": null},
+            {"id": docs, "runs_for": null}
+        ]})
+    );
+    d.stop();
 }

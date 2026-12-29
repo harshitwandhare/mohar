@@ -1998,9 +1998,12 @@ struct PeopleRequest {
 
 /// Who is who, for a page that shows the log: every person the policy names with the name, title and
 /// team the people directory gives them, and for each agent asked about, the person whose delegation
-/// it runs under (`runs_for`, null when no delegation matches). Nothing here is written to the log. A
-/// strict-privacy log holds agent ids as pseudonyms, which no delegation can match, so it answers with
-/// empty lists and `strict: true`, since half an answer would mislead.
+/// it runs under (`runs_for`, null when no delegation matches). Nothing here is written to the log.
+///
+/// A strict-privacy log holds ids as pseudonyms, so the answer does too: an agent is mapped back
+/// through `identities.jsonl` to match delegations, and a person is listed under their pseudonym. Only
+/// mappings still in that file count, so anyone erased from it is named by nobody and runs nothing,
+/// and a person who hasn't appeared in the log yet isn't listed. No clear id is in the answer.
 fn people(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
     let req: PeopleRequest = match serde_json::from_slice(body) {
         Ok(r) => r,
@@ -2009,13 +2012,48 @@ fn people(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
     if req.agents.len() > MAX_RECEIPTS || !req.agents.iter().all(|a| field_ok(a, MAX_FIELD)) {
         return bad("agents must be at most 1000 ids, each non-empty and at most 512 bytes");
     }
-    let strict = match lock(state) {
-        Ok(g) => g.log.is_strict(),
+    let inner = match lock(state) {
+        Ok(g) => g,
         Err(e) => return e,
     };
-    if strict {
-        return (200, json!({"strict": true, "people": [], "agents": []}));
+    let identities = match inner.log.identities() {
+        Ok(i) => i,
+        // Only when identities.jsonl exists but can't be read; see FileLog::identities.
+        Err(e) => return (500, json!({ "error": e.to_string() })),
+    };
+    if let Some(clear) = identities {
+        // A pseudonym is the HMAC of its value, so mapping a person forward and checking the file
+        // still holds it is the same as finding them in it.
+        let logged = |person: &str| {
+            let p = inner.log.pseudonym(person);
+            clear.contains_key(&p).then_some(p)
+        };
+        let people: Vec<serde_json::Value> = state
+            .policy
+            .people_directory()
+            .into_iter()
+            .filter_map(|mut d| {
+                d.id = logged(&d.id)?;
+                Some(json!(d))
+            })
+            .collect();
+        let agents: Vec<serde_json::Value> = req
+            .agents
+            .iter()
+            .map(|a| {
+                let runs_for = clear
+                    .get(a)
+                    .and_then(|c| state.policy.sponsor(c))
+                    .and_then(logged);
+                json!({"id": a, "runs_for": runs_for})
+            })
+            .collect();
+        return (
+            200,
+            json!({"strict": true, "people": people, "agents": agents}),
+        );
     }
+    drop(inner);
     let agents: Vec<serde_json::Value> = req
         .agents
         .iter()

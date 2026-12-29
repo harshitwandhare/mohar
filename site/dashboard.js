@@ -324,7 +324,7 @@
     for (const t of teams) $('mgr-teams').tBodies[0].append(teamRow(t, sums(agents.filter(a => teamOf(a) === t))));
     $('mgr-teams').tFoot.append(teamRow('All teams', sums(agents)));
     const note = $('mgr-teams-note');
-    if (dir.strict) note.textContent = 'This log is in strict privacy mode: agents and people stay pseudonyms, so nobody is named and no agent is grouped by team.';
+    if (dir.strict) note.textContent = 'This log is in strict privacy mode. It names agents and people by pseudonym, and names and teams come only from mappings still kept outside the log. Anyone erased from them shows as a pseudonym, and their agents are unassigned.';
     else if (teams.includes(UNASSIGNED)) note.textContent = 'Teams come from the people directory. An agent is unassigned when no delegation in the policy names the person it runs for, or the directory gives that person no team.';
     // Levels grid: rows are agents grouped by team, the same teams as above, columns the capabilities
     // that can be earned.

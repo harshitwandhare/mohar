@@ -25,7 +25,7 @@
 //! Opening a log verifies the whole chain first, one line at a time, so memory use doesn't grow with the
 //! log. A log that doesn't verify is never extended.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -571,6 +571,30 @@ impl FileLog {
     /// Whether this log is in strict privacy mode.
     pub fn is_strict(&self) -> bool {
         self.identities.is_some()
+    }
+
+    /// The mapping back from pseudonym to clear value as `identities.jsonl` holds it right now, or
+    /// `None` when the log isn't in strict privacy mode. Read afresh each time, so a line deleted to
+    /// erase someone counts at once, and a missing file maps nothing. A line whose pseudonym isn't its
+    /// own value's is left out, so editing the file can only erase a mapping, never move one.
+    pub fn identities(&self) -> Result<Option<HashMap<String, String>>, OpenError> {
+        let Some(ids) = &self.identities else {
+            return Ok(None);
+        };
+        let text = match fs::read(&ids.path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            // Any other read error (permissions, a directory in its place) is passed on, since a
+            // mapping that can't be read must not look erased; tests can't arrange one portably.
+            Err(e) => return Err(io(&ids.path)(e)),
+        };
+        Ok(Some(
+            text.split(|&b| b == b'\n')
+                .filter_map(|l| serde_json::from_slice::<Identity>(l).ok())
+                .filter(|i| ids.pseudonyms.pseudonym(&i.value) == i.id)
+                .map(|i| (i.id, i.value))
+                .collect(),
+        ))
     }
 
     /// How `value` is written into this log as an agent id or a target: its pseudonym in strict
