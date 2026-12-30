@@ -61,13 +61,20 @@ guessing. Tokens in `site/tokens.css`, the reference in [the design system page]
 specimen, a glass navigation layer with fallbacks for reduced transparency and higher contrast, and tests
 that keep raw colours and radii out of the stylesheets. Tracked in the "Phase 9: design system" milestone.
 
-## Phase 8: team dashboards (Jan 2027 onward)
+## Phase 8: team dashboards (Dec 2026 to Jan 2027), done
 
 - One receipt log, a view for each person on a team: what a developer's or intern's agent has earned
   and what is still gated, the reviewer's queue and review load, trust and failures by team for the
   engineering manager, and the chain check and AI Act mapping for the project lead.
 - A sample-data version on the website first, then `mohar dashboard` on a team's own log, fed by new
-  read endpoints on the daemon, with teams taken from the people directory.
+  read endpoints on the daemon, with teams taken from the people directory. Strict-privacy logs show
+  names too, except for anyone erased (#345).
+
+## Phase 10: auditor evidence (Feb 2027)
+
+- An evidence folder for a date range that a project lead can hand to an auditor, from `mohar export`
+  and from the lead view: the receipts and checkpoints, the policy in force, who approved what, and every
+  failure with what it cost the agent (#350). It is the first part of the full pack in Phase 7.
 
 ## Phase 7: enterprise (alongside Phases 4 to 6)
 
