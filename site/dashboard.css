@@ -119,5 +119,18 @@
   .caps-table th, .caps-table td { padding: 0; }
   .caps-table .next { grid-column: 1 / -1; min-width: 0; }
 }
+/* The way from the sample to a team's own log: four numbered rows set apart by space, what to do on the left and what to
+   type on the right, stacked on a phone. The live page is already that log, so it hides them. */
+.own-log { margin-top: var(--gap); }
+.own-log h2 { font-size: clamp(26px, 2.4vw, 38px); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 var(--sp-4); }
+.own-lede { max-width: 62ch; margin: 0 0 var(--sp-6); color: var(--label-2); }
+.own-lede code, .own-steps code { font-family: var(--mono); font-size: var(--s-small); }
+.own-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; max-width: 1100px; }
+.own-steps li { counter-increment: step; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: var(--sp-2) var(--sp-6); align-items: start; padding: var(--sp-4) 0; }
+.own-say { grid-row: span 2; padding-top: 0; font-weight: 500; display: grid; grid-template-columns: 2em minmax(0, 1fr); }
+.own-say::before { content: counter(step); color: var(--label-2); }
+.own-steps code { display: block; padding: 2px 0; overflow-wrap: break-word; }
+@media (max-width: 700px) { .own-steps li { grid-template-columns: minmax(0, 1fr); } .own-say { grid-row: auto; padding-top: 0; } }
+body[data-source="live"] .own-log { display: none; }
 /* With nothing to show, the page hides its tabs; their display rule would otherwise win over [hidden]. */
 .roles[hidden], .role-cards[hidden] { display: none; }

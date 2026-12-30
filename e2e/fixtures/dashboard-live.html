@@ -121,6 +121,18 @@
     </ul>
     <p class="fine">The export is planned (<a href="https://github.com/harshitwandhare/mohar/issues/92">issue 92</a>). This is an engineering map of the AI Act, not legal advice. The <a href="https://mohar-liard.vercel.app/compliance.html">compliance page</a> has the details.</p>
   </section>
+
+  <section class="own-log" aria-labelledby="own-log-h" data-changelog="`mohar dashboard` serves the team dashboard">
+    <h2 id="own-log-h">See your own team</h2>
+    <p class="own-lede">The same four views, on the log your own agents write. The dashboard reads the daemon on your machine and checks every receipt&rsquo;s signature before it shows a figure. <code>mohar dashboard</code> is on main and goes out with the next release, so for now install from a clone.</p>
+    <ol class="own-steps">
+      <li><span class="own-say">Install from a clone</span><code>git clone https://github.com/<wbr>harshitwandhare/mohar</code><code>cargo install --path mohar/crates/mohar-cli --locked</code></li>
+      <li><span class="own-say">Create a log and keep the daemon running</span><code>mohar init</code><code>mohar daemon</code></li>
+      <li><span class="own-say">Send Claude Code through it</span><code>/plugin marketplace add harshitwandhare/mohar</code><code>/plugin install mohar@mohar</code></li>
+      <li><span class="own-say">Open the dashboard at 127.0.0.1:7879</span><code>mohar dashboard</code></li>
+    </ol>
+    <p class="fine"><a href="https://harshitwandhare.github.io/mohar/latest/getting-started/">Install and first log</a> covers each step, and <a href="https://harshitwandhare.github.io/mohar/latest/cli/">the CLI reference</a> has every flag.</p>
+  </section>
 </main>
 
 <footer class="close">
