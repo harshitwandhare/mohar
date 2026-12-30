@@ -6,6 +6,7 @@ mod clock;
 mod codex;
 mod daemon;
 mod dashboard;
+mod export;
 mod hook;
 mod load;
 mod mcp;
@@ -201,6 +202,19 @@ enum Command {
         /// Start at the signed checkpoint for this many receipts; nothing before it is read.
         #[arg(long)]
         from: Option<u64>,
+    },
+    /// Write an evidence folder for a date range: the receipts between the checkpoints around it,
+    /// those checkpoints, the public key, the policy, and tables of answers and failures.
+    Export {
+        /// First day, YYYY-MM-DD in UTC.
+        #[arg(long)]
+        from: String,
+        /// Last day, YYYY-MM-DD in UTC, inclusive.
+        #[arg(long)]
+        to: String,
+        /// The folder to write. It must not exist yet.
+        #[arg(long)]
+        out: PathBuf,
     },
 }
 
@@ -421,6 +435,20 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 }
             }
             .map_err(|e| e.to_string())?;
+        }
+        Command::Export { from, to, out } => {
+            let w = export::run(&export::Request {
+                dir: &cli.dir,
+                from: &from,
+                to: &to,
+                out: &out,
+            })?;
+            println!(
+                "wrote {}: {} receipts, {} dated {from} to {to}",
+                export::shown(&out).display(),
+                w.receipts,
+                w.in_range
+            );
         }
         Command::Verify {
             public_key,

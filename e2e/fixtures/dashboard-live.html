@@ -112,14 +112,14 @@
       <div class="article"><p class="art-no">Article 12</p><p class="art-name">Automatic logs over the system&rsquo;s lifetime</p><p id="lead-a12"></p></div>
       <div class="article"><p class="art-no">Article 14</p><p class="art-name">People can understand, override and stop it</p><p id="lead-a14"></p></div>
     </div>
-    <h3>What an auditor export will hold</h3>
+    <h3>What an auditor export holds</h3>
     <ul class="export" data-ui>
-      <li>The receipt log and every published checkpoint, verifiable offline with <code>mohar verify</code></li>
+      <li>The receipts for the date range, between the signed checkpoints around it, verifiable offline with <code>mohar verify</code></li>
       <li>The policy in force, with the people each gate and escalation names</li>
       <li>Who approved or refused each escalated action, and when</li>
-      <li>Every failure, the agent it was attributed to, and what that agent lost</li>
+      <li>Every failure, the agent it counts against, and that agent&rsquo;s level before and after</li>
     </ul>
-    <p class="fine">The export is planned (<a href="https://github.com/harshitwandhare/mohar/issues/92">issue 92</a>). This is an engineering map of the AI Act, not legal advice. The <a href="https://mohar-liard.vercel.app/compliance.html">compliance page</a> has the details.</p>
+    <p class="fine"><code>mohar export</code> writes this folder for a date range, and <code>mohar verify</code> checks it on its own (<a href="https://github.com/harshitwandhare/mohar/blob/main/docs/cli.md">command reference</a>). A download button here is next (<a href="https://github.com/harshitwandhare/mohar/issues/351">issue 351</a>). This is an engineering map of the AI Act, not legal advice. The <a href="https://mohar-liard.vercel.app/compliance.html">compliance page</a> has the details.</p>
   </section>
 
   <section class="own-log" aria-labelledby="own-log-h" data-changelog="`mohar dashboard` serves the team dashboard">
