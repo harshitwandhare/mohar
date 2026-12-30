@@ -694,6 +694,15 @@ test('the AI Act deadline links to the view that shows the evidence for Articles
   await expect(link).toHaveAttribute('href', 'dashboard.html#lead');
   // The tile says the view runs on a sample, and the view it opens says so too.
   await expect(tile).toContainText('sample log');
+  // It names the export an auditor gets. While the command is unreleased it says so, and once a
+  // release names it this fails, so the sentence is brought up to date.
+  const next = tile.locator('.dl-next');
+  await expect(next).toContainText('mohar export');
+  await expect(next).toContainText('goes out with the next release');
+  const changelog = readFileSync('CHANGELOG.md', 'utf8');
+  const unreleased = changelog.slice(changelog.indexOf('## [Unreleased]'), changelog.search(/^## \[\d/m));
+  expect(unreleased, 'mohar export is still unreleased').toContain(await next.getAttribute('data-changelog'));
+  expect(readFileSync('docs/cli.md', 'utf8')).toContain('## `mohar export --from <YYYY-MM-DD> --to <YYYY-MM-DD> --out <folder>`');
   await link.click();
   await page.waitForSelector('body[data-ready=true]');
   await expect(page.getByRole('tab', { name: 'Project lead', exact: true })).toHaveAttribute('aria-selected', 'true');
