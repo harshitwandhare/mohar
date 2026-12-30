@@ -278,6 +278,15 @@ fn person(
         name: name.map(Into::into),
         title: title.map(Into::into),
         team: team.map(Into::into),
+        team_lead: None,
+    }
+}
+
+/// A person whose team is named after their manager, `lead`.
+fn led(person: DirectoryPerson, lead: &str) -> DirectoryPerson {
+    DirectoryPerson {
+        team_lead: Some(lead.into()),
+        ..person
     }
 }
 
@@ -326,11 +335,14 @@ fn each_person_the_policy_names_gets_a_name_title_and_team_from_the_export() {
             // An owner the export doesn't list: the id alone, and no team.
             person("user:owner-1", None, None, None),
             // No department: the team is the direct manager's, by the manager's name.
-            person(
-                "user:dev-1",
-                Some("Sam Okafor"),
-                Some("Developer"),
-                Some("Lena Fischer's team")
+            led(
+                person(
+                    "user:dev-1",
+                    Some("Sam Okafor"),
+                    Some("Developer"),
+                    Some("Lena Fischer's team")
+                ),
+                "user:lead-1"
             ),
             // A department wins over the manager chain.
             person(

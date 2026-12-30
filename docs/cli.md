@@ -230,9 +230,13 @@ everyone the policy names (owners, then members, then those who delegate) with t
 with `runs_for`, the person whose delegation it runs under by the first matching delegation, or null.
 None of this is written to the log. A strict-privacy log answers `"strict": true` and uses ids the way
 its receipts do. The page asks by pseudonym, the daemon maps each one back through `identities.jsonl`
-to match delegations, and `runs_for` and every person in `people` are given by pseudonym. Only mappings
-still in that file count, read again on every request. Delete someone's line and they are named by
-nobody and nothing runs for them. A person who hasn't appeared in the log yet isn't listed either. A
+to match delegations, and `runs_for` and every person in `people` are given by pseudonym. The file is
+read again on every request. Delete the line of someone the log has written and they are named by
+nobody, nothing runs for them, and a team named after them (a manager's team, when a person has no
+department) shows no name. A person the log has never written has no line to delete, so they are
+named: the daemon works out their pseudonym for the answer and writes it nowhere. It tells the two
+apart by the log itself, since an erased person's pseudonym is still in the receipts. Once older
+segments are archived it can no longer tell, so then only people still in the file are named. A
 line whose pseudonym doesn't belong to its value is ignored, so editing the file can erase a mapping
 but never move one. No clear id is in the answer.
 
@@ -550,8 +554,9 @@ Names, titles and teams come from `people.directory`. The manager's view groups 
 the person each one runs for, with a row per team and a total row. An agent no delegation names a
 person for, or whose person the directory gives no team, is shown as unassigned. Without a directory the
 views show ids as the log holds them. On a strict-privacy log they still show names and teams, for
-people whose mapping is in `identities.jsonl`. Anyone erased from it is shown by pseudonym, and the
-agents that run for them are unassigned.
+people whose mapping is in `identities.jsonl` and for people the log hasn't written yet. Anyone erased
+from it is shown by pseudonym, the agents that run for them are unassigned, and a team named after
+them loses its name, so its people count as unassigned too.
 
 ## `mohar approve <seq> --by <id> [--yes] [--daemon <url>]` and `mohar refuse ... [--wrong]`
 

@@ -131,14 +131,86 @@ struct Inner {
     walks: Walks,
     /// The latest receipts in the log, oldest first, at most `RECENT`, for pages that follow it.
     recent: VecDeque<Receipt>,
+    /// Which of the people a strict log could name it has written, rebuilt from the log.
+    appeared: Appeared,
 }
 
 impl Inner {
     /// Append to the log and keep the receipt among the recent ones. Every write goes through here.
     fn append(&mut self, entry: Entry) -> Result<Receipt, OpenError> {
         let r = self.log.append(entry)?;
+        self.appeared.note(&r);
         remember(&mut self.recent, r.clone());
         Ok(r)
+    }
+}
+
+/// Who a strict-privacy log has written, among the people a page could ask about. A person missing
+/// from `identities.jsonl` is either erased or has never been in the log, and only the log itself
+/// tells the two apart: an erased person's pseudonym is still in its receipts. Only pseudonyms are
+/// kept, and only those of people the policy names or a team is named after, so this stays as small
+/// as the people directory.
+#[derive(Default)]
+struct Appeared {
+    /// The pseudonyms watched for. Empty on a log that isn't strict.
+    watch: HashSet<String>,
+    /// Those of `watch` found anywhere in a receipt.
+    seen: HashSet<String>,
+    /// Whether a receipt has been noted yet.
+    started: bool,
+    /// Whether the log still starts at its first receipt. Once older segments are archived, someone
+    /// written only in them looks the same as someone never written, so then nobody missing from
+    /// `identities.jsonl` is named.
+    whole: bool,
+}
+
+impl Appeared {
+    fn new(policy: &Policy, log: &FileLog) -> Self {
+        if !log.is_strict() {
+            return Self::default();
+        }
+        let watch = policy
+            .people_directory()
+            .into_iter()
+            .flat_map(|d| [Some(d.id), d.team_lead])
+            .flatten()
+            .map(|id| log.pseudonym(&id))
+            .collect();
+        Self {
+            watch,
+            seen: HashSet::new(),
+            started: false,
+            whole: true,
+        }
+    }
+
+    /// Note every id `r` holds, in each field a strict log writes as a pseudonym.
+    fn note(&mut self, r: &Receipt) {
+        if !self.started {
+            self.started = true;
+            self.whole = r.seq == 0;
+        }
+        if self.watch.is_empty() {
+            return;
+        }
+        let ids = [Some(&r.agent.id), Some(&r.action.target)]
+            .into_iter()
+            .chain([r.person.as_ref().map(|p| &p.by)])
+            .chain(r.decision.to.iter().map(Some))
+            .chain([r.verification.as_ref().and_then(|v| v.reviewer.as_ref())])
+            .flatten();
+        for id in ids {
+            if self.watch.contains(id) {
+                self.seen.insert(id.clone());
+            }
+        }
+    }
+
+    /// Whether a strict log may name the person behind pseudonym `p`: their mapping is still in
+    /// `clear`, or the whole log is here and has never written them. Anyone not watched is unknown,
+    /// so not named.
+    fn named(&self, clear: &HashMap<String, String>, p: &str) -> bool {
+        clear.contains_key(p) || (self.whole && self.watch.contains(p) && !self.seen.contains(p))
     }
 }
 
@@ -234,7 +306,7 @@ pub(crate) fn open(
     let telemetry = otlp_endpoint.map(Telemetry::start).transpose()?;
     let mut log = FileLog::open(dir).map_err(|e| e.to_string())?;
     log.set_segment_bytes(segment_bytes);
-    let (pending, ledger, lessons, approvals, predictions, load, rechecks, walks, recent) =
+    let (pending, ledger, lessons, approvals, predictions, load, rechecks, walks, recent, appeared) =
         replay(dir, &policy, &log)?;
     // Resolved the way the policy resolves its root (following symlinks, and in the long-path form on
     // Windows), so the two can be compared.
@@ -254,6 +326,7 @@ pub(crate) fn open(
             walks,
             rechecks,
             recent,
+            appeared,
             tasks: HashMap::new(),
             ran: HashSet::new(),
             baselines: HashMap::new(),
@@ -324,6 +397,7 @@ type Replayed = (
     Rechecks,
     Walks,
     VecDeque<Receipt>,
+    Appeared,
 );
 
 /// Read the log once: decisions still waiting for an outcome, the trust ledger and lesson book rebuilt
@@ -339,11 +413,13 @@ fn replay(dir: &Path, policy: &Policy, log: &FileLog) -> Result<Replayed, String
     let mut walks = Walks::default();
     let mut rechecks = Rechecks::default();
     let mut recent = VecDeque::with_capacity(RECENT);
+    let mut appeared = Appeared::new(policy, log);
     let seed = log.review_seed();
     // Signing a lesson has no failing input today; if one appears, the daemon doesn't start on a
     // book it couldn't rebuild.
     let mut failed = None;
     for_each_log_receipt(dir, |r: Receipt| {
+        appeared.note(&r);
         remember(&mut recent, r.clone());
         match &r.verification {
             // A re-check closes the one it answers and passing clears the flag; it never counts as an
@@ -451,6 +527,7 @@ fn replay(dir: &Path, policy: &Policy, log: &FileLog) -> Result<Replayed, String
             rechecks,
             walks,
             recent,
+            appeared,
         )),
     }
 }
@@ -2001,9 +2078,11 @@ struct PeopleRequest {
 /// it runs under (`runs_for`, null when no delegation matches). Nothing here is written to the log.
 ///
 /// A strict-privacy log holds ids as pseudonyms, so the answer does too: an agent is mapped back
-/// through `identities.jsonl` to match delegations, and a person is listed under their pseudonym. Only
-/// mappings still in that file count, so anyone erased from it is named by nobody and runs nothing,
-/// and a person who hasn't appeared in the log yet isn't listed. No clear id is in the answer.
+/// through `identities.jsonl` to match delegations, and a person is listed under their pseudonym. A
+/// person the log has written counts only while their mapping is still in that file, so anyone
+/// erased from it is named by nobody and runs nothing, and a team named after an erased manager loses
+/// its name. A person the log has never written is named, since there is nothing of theirs to erase;
+/// their pseudonym is worked out here and written nowhere. No clear id is in the answer.
 fn people(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
     let req: PeopleRequest = match serde_json::from_slice(body) {
         Ok(r) => r,
@@ -2026,13 +2105,16 @@ fn people(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
         // still holds it is the same as finding them in it.
         let logged = |person: &str| {
             let p = inner.log.pseudonym(person);
-            clear.contains_key(&p).then_some(p)
+            inner.appeared.named(&clear, &p).then_some(p)
         };
         let people: Vec<serde_json::Value> = state
             .policy
             .people_directory()
             .into_iter()
             .filter_map(|mut d| {
+                if d.team_lead.as_deref().is_some_and(|m| logged(m).is_none()) {
+                    d.team = None;
+                }
                 d.id = logged(&d.id)?;
                 Some(json!(d))
             })
@@ -2654,6 +2736,7 @@ mod tests {
                 rechecks: Rechecks::default(),
                 walks: Walks::default(),
                 recent: VecDeque::new(),
+                appeared: Appeared::default(),
             }),
             policy: Policy::builtin(&dir),
             log_dir: dir,
@@ -2737,6 +2820,70 @@ mod tests {
                 wrong: false,
             }),
         }
+    }
+
+    /// Watching for `p` and `q`, with nothing noted yet.
+    fn watching() -> Appeared {
+        Appeared {
+            watch: HashSet::from(["p".to_string(), "q".to_string()]),
+            whole: true,
+            ..Appeared::default()
+        }
+    }
+
+    #[test]
+    fn a_person_in_any_pseudonymous_field_has_appeared() {
+        let none = HashMap::new();
+        let fields: [fn(&mut Receipt); 5] = [
+            |r| r.agent.id = "q".into(),
+            |r| r.action.target = "q".into(),
+            |r| r.person.as_mut().expect("person").by = "q".into(),
+            |r| r.decision.to = vec!["x".into(), "q".into()],
+            |r| {
+                r.verification = Some(Verification {
+                    evidence_sha256: SHA.into(),
+                    kind: "human".into(),
+                    of: 0,
+                    result: "pass".into(),
+                    review_secs: Some(60),
+                    reviewer: Some("q".into()),
+                })
+            },
+        ];
+        for (i, set) in fields.into_iter().enumerate() {
+            let mut seen = watching();
+            let mut r = person_receipt("cap", "release", None, None);
+            set(&mut r);
+            seen.note(&r);
+            assert!(!seen.named(&none, "q"), "field {i}");
+            // `p` holds the receipt's person, so only the field under test differs.
+            assert_eq!(seen.named(&none, "p"), i == 2, "field {i}");
+        }
+    }
+
+    #[test]
+    fn a_strict_log_names_the_unwritten_only_while_it_starts_at_its_first_receipt() {
+        let none = HashMap::new();
+        let mapped = HashMap::from([("q".to_string(), "user:q".to_string())]);
+        let mut seen = watching();
+        // An empty log has written nobody; an id nobody watches for is never named.
+        assert!(seen.named(&none, "q"));
+        assert!(!seen.named(&none, "zz"));
+        let mut r = person_receipt("cap", "release", None, None);
+        r.seq = 7;
+        seen.note(&r);
+        // The first receipt here is not the log's first: older segments are archived, and `q` may
+        // have been written there, so only a mapping still on file names them.
+        assert!(!seen.named(&none, "q"));
+        assert!(seen.named(&mapped, "q"));
+        // Later receipts don't change where the log starts.
+        r.seq = 0;
+        seen.note(&r);
+        assert!(!seen.named(&none, "q"));
+        // A log that isn't strict watches for nobody.
+        let mut plain = Appeared::default();
+        plain.note(&r);
+        assert!(plain.seen.is_empty() && plain.whole);
     }
 
     #[test]
