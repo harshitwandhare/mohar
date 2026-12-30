@@ -1186,6 +1186,30 @@ const openLive = async (page, api) => {
 };
 const liveReady = async (page, api) => { await openLive(page, api); await page.waitForSelector('body[data-ready=true]'); };
 
+test('the sample dashboard ends with the steps to a team\'s own log, and the live page leaves them out', async ({ page }) => {
+  await page.goto('/dashboard.html');
+  const own = page.locator('.own-log');
+  await expect(own.getByRole('heading', { name: 'See your own team' })).toBeVisible();
+  const steps = own.locator('.own-steps > li');
+  await expect(steps).toHaveCount(4);
+  const commands = (await own.locator('.own-steps code').allTextContents()).join('\n');
+  for (const c of ['cargo install --path mohar/crates/mohar-cli --locked', 'mohar init', 'mohar daemon', '/plugin install mohar@mohar', 'mohar dashboard']) {
+    expect(commands, c).toContain(c);
+  }
+  // The steps install from a clone while the command is unreleased. Once a release names it, this
+  // fails, and the block should point at the installer.
+  await expect(own.locator('.own-lede')).toContainText('goes out with the next release');
+  const changelog = readFileSync('CHANGELOG.md', 'utf8');
+  const unreleased = changelog.slice(changelog.indexOf('## [Unreleased]'), changelog.search(/^## \[\d/m));
+  expect(unreleased, 'the dashboard command is still unreleased').toContain(await own.getAttribute('data-changelog'));
+  // The address the last step names is the one mohar dashboard listens on by default.
+  expect(readFileSync('docs/cli.md', 'utf8')).toContain('on `127.0.0.1:7879` unless');
+  await expect(steps.nth(3)).toContainText('127.0.0.1:7879');
+  // On a team's own log the page is already that log.
+  await liveReady(page);
+  await expect(page.locator('.own-log')).toBeHidden();
+});
+
 test('mohar dashboard names the log and the last receipt it shows, and loads nothing from elsewhere', async ({ page, baseURL, browserName }) => {
   const s = liveData();
   const origins = new Set();
