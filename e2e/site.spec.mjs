@@ -1289,13 +1289,14 @@ test('mohar dashboard groups agents by the teams the people directory gives, and
   await page.getByRole('tab', { name: 'Engineering manager' }).click();
   expect(Object.keys(await teamTable(page))).toEqual(['Docs', 'Unassigned', 'All teams']);
   await expect(page.locator('#mgr-teams-note')).toContainText('strict privacy mode');
+  await expect(page.locator('#mgr-teams-note')).toContainText('the log hasn\'t written yet');
   // With everyone erased, nobody is named: everything is unassigned and the page says why.
   const strict = { ...liveApi(), people: { strict: true, people: [], agents: [] } };
   await page.unrouteAll();
   await liveReady(page, { body: JSON.stringify(strict), contentType: 'application/json' });
   await page.getByRole('tab', { name: 'Engineering manager' }).click();
   expect(Object.keys(await teamTable(page))).toEqual(['Unassigned', 'All teams']);
-  await expect(page.locator('#mgr-teams-note')).toContainText('erased from them');
+  await expect(page.locator('#mgr-teams-note')).toContainText('erased from those mappings');
   // An answer without the people list shows nothing rather than unnamed figures.
   const none = liveApi(); delete none.people;
   await page.unrouteAll();

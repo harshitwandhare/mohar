@@ -121,6 +121,7 @@ struct Listed {
     name: Option<String>,
     title: Option<String>,
     team: Option<String>,
+    team_lead: Option<String>,
 }
 
 /// A person the policy names, with what the people directory says about them. Fields the export
@@ -135,6 +136,10 @@ pub struct DirectoryPerson {
     pub title: Option<String>,
     /// The enterprise `department`; without one, the direct manager's team, named after them.
     pub team: Option<String>,
+    /// The id of the manager `team` is named after, when it is; `None` for a department. Kept out
+    /// of every answer, so a strict-privacy log can drop the team name once that manager is erased.
+    #[serde(skip)]
+    pub team_lead: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -512,6 +517,7 @@ impl Policy {
                 name: l.name,
                 title: l.title,
                 team: l.team,
+                team_lead: l.team_lead,
             });
         }
         out
@@ -1149,8 +1155,12 @@ fn apply_directory(p: &mut People, path: &Path) -> Result<(), String> {
         };
         // A department is the team. Without one, the people under one manager are a team, named after
         // that manager; a manager the export doesn't hold gives no team.
+        let lead = match &u.department {
+            Some(_) => None,
+            None => u.manager.as_deref().and_then(|m| by_id.get(m)),
+        };
         let team = u.department.clone().or_else(|| {
-            let m = by_id.get(u.manager.as_deref()?)?;
+            let m = lead?;
             Some(format!(
                 "{}'s team",
                 m.display.as_deref().unwrap_or(&m.name)
@@ -1162,6 +1172,7 @@ fn apply_directory(p: &mut People, path: &Path) -> Result<(), String> {
                 name: u.display.clone(),
                 title: u.title.clone(),
                 team,
+                team_lead: lead.map(|m| m.name.clone()),
             },
         );
     }
