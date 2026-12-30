@@ -1665,6 +1665,12 @@ receipt format; each such change is called out.</p>
 <h2 id="unreleased"><a href="https://github.com/harshitwandhare/mohar/compare/v0.4.1...HEAD">Unreleased</a><a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>mohar export --from &lt;day&gt; --to &lt;day&gt; --out &lt;folder&gt;</code> writes an evidence folder for a date range
+  (#350): the receipts between the checkpoints around the range, those checkpoints, the public key, the
+  policy, a README, and two tables worked out from the receipts dated in the range (who answered each
+  escalated action and when, and every failure with the agent's level before and after). <code>mohar verify</code>
+  checks the folder on its own. The export writes nothing when the log doesn't verify or no checkpoint
+  closes the range yet.</li>
 <li>Teams on the dashboard, from the people directory (#316). The daemon's new read endpoint
   <code>/v1/people</code> gives the name, title and team of everyone the policy names, read from the SCIM export's
   <code>displayName</code>, <code>title</code> and enterprise <code>department</code> (or the direct manager when there is no

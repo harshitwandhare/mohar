@@ -490,6 +490,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mohar-export-from-yyyy-mm-dd-to-yyyy-mm-dd-out-folder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mohar export --from &lt;YYYY-MM-DD&gt; --to &lt;YYYY-MM-DD&gt; --out &lt;folder&gt;
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mohar-daemon-addr-hostport-max-inflight-n-otlp-endpoint-url" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1320,6 +1331,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mohar-export-from-yyyy-mm-dd-to-yyyy-mm-dd-out-folder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mohar export --from &lt;YYYY-MM-DD&gt; --to &lt;YYYY-MM-DD&gt; --out &lt;folder&gt;
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mohar-daemon-addr-hostport-max-inflight-n-otlp-endpoint-url" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1591,6 +1613,35 @@ for an auditor who already checked the log up to there. It is an error (exit 1) 
 that count. The receipt after the checkpoint must link to its head, and every line after the start
 counts, so an old receipt copied further down still fails. The output then names the range checked:
 <code>ok: receipts 2 to 3 (2 of 4) and 1 checkpoints verified</code>.</p>
+<h2 id="mohar-export-from-yyyy-mm-dd-to-yyyy-mm-dd-out-folder"><code>mohar export --from &lt;YYYY-MM-DD&gt; --to &lt;YYYY-MM-DD&gt; --out &lt;folder&gt;</code><a class="headerlink" href="#mohar-export-from-yyyy-mm-dd-to-yyyy-mm-dd-out-folder" title="Permanent link">&para;</a></h2>
+<p>Writes an evidence folder for the days from <code>--from</code> to <code>--to</code>, in UTC, for a lead to hand to an
+auditor. The folder holds:</p>
+<ul>
+<li><code>receipts.jsonl</code>, the receipts from the last checkpoint at or before the range to the first checkpoint
+  after it. The receipts at either end that fall outside the range are there so the slice starts and
+  ends at a signed checkpoint.</li>
+<li><code>checkpoints.jsonl</code> with those checkpoints, and <code>public.key</code>.</li>
+<li><code>policy.json</code>, when the log directory has one.</li>
+<li><code>approvals.csv</code>: one row per escalated action dated in the range, with who it went to, the answer,
+  who gave it and when. An answer to a question asked before the range has the question's columns
+  empty, and a question still unanswered at the end of the range says so.</li>
+<li><code>failures.csv</code>: every outcome a verifier failed and every refusal marked a mistake, dated in the
+  range, with the agent's level on that capability on its decision just before and just after (empty
+  when the range holds none).</li>
+<li><code>README.md</code>, saying what each file is and how to check it.</li>
+</ul>
+<p>Run <code>mohar verify --dir &lt;folder&gt;</code> on it (the README gives the exact command, with <code>--from</code> when the
+slice doesn't start at receipt 0). Changing or cutting any receipt fails, because the last checkpoint
+signs the hash of the last receipt. Only receipts dated in the range reach the two tables. Cells that a
+spreadsheet would run as a formula start with an apostrophe.</p>
+<p>The export stops, and writes nothing, when the log or any of its checkpoints doesn't verify, when a
+receipt's time isn't a UTC time, when nothing is dated in the range, when no checkpoint comes after the
+range yet (run <code>mohar checkpoint</code> first), or when the folder already exists. The folder is built beside
+the target, verified, and only then renamed into place. On a strict-privacy log the folder holds the
+same pseudonyms as the receipts, and identities.jsonl and the keys never go into it. It reads the log's
+files without taking the writer lock, so it runs while the daemon does.</p>
+<p>The folder is evidence toward Articles 12 and 14 of the EU AI Act. It is not legal advice, and it does
+not show compliance on its own.</p>
 <h2 id="mohar-daemon-addr-hostport-max-inflight-n-otlp-endpoint-url"><code>mohar daemon [--addr &lt;host:port&gt;] [--max-inflight &lt;n&gt;] [--otlp-endpoint &lt;url&gt;]</code><a class="headerlink" href="#mohar-daemon-addr-hostport-max-inflight-n-otlp-endpoint-url" title="Permanent link">&para;</a></h2>
 <p>Serves decisions and outcomes to agent hosts on this machine, from the log in <code>--dir</code>, which it holds
 open for writing while it runs. It listens on <code>127.0.0.1:7878</code> by default and refuses any address that
