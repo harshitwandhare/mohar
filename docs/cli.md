@@ -102,6 +102,39 @@ that count. The receipt after the checkpoint must link to its head, and every li
 counts, so an old receipt copied further down still fails. The output then names the range checked:
 `ok: receipts 2 to 3 (2 of 4) and 1 checkpoints verified`.
 
+## `mohar export --from <YYYY-MM-DD> --to <YYYY-MM-DD> --out <folder>`
+
+Writes an evidence folder for the days from `--from` to `--to`, in UTC, for a lead to hand to an
+auditor. The folder holds:
+
+- `receipts.jsonl`, the receipts from the last checkpoint at or before the range to the first checkpoint
+  after it. The receipts at either end that fall outside the range are there so the slice starts and
+  ends at a signed checkpoint.
+- `checkpoints.jsonl` with those checkpoints, and `public.key`.
+- `policy.json`, when the log directory has one.
+- `approvals.csv`: one row per escalated action dated in the range, with who it went to, the answer,
+  who gave it and when. An answer to a question asked before the range has the question's columns
+  empty, and a question still unanswered at the end of the range says so.
+- `failures.csv`: every outcome a verifier failed and every refusal marked a mistake, dated in the
+  range, with the agent's level on that capability on its decision just before and just after (empty
+  when the range holds none).
+- `README.md`, saying what each file is and how to check it.
+
+Run `mohar verify --dir <folder>` on it (the README gives the exact command, with `--from` when the
+slice doesn't start at receipt 0). Changing or cutting any receipt fails, because the last checkpoint
+signs the hash of the last receipt. Only receipts dated in the range reach the two tables. Cells that a
+spreadsheet would run as a formula start with an apostrophe.
+
+The export stops, and writes nothing, when the log or any of its checkpoints doesn't verify, when a
+receipt's time isn't a UTC time, when nothing is dated in the range, when no checkpoint comes after the
+range yet (run `mohar checkpoint` first), or when the folder already exists. The folder is built beside
+the target, verified, and only then renamed into place. On a strict-privacy log the folder holds the
+same pseudonyms as the receipts, and identities.jsonl and the keys never go into it. It reads the log's
+files without taking the writer lock, so it runs while the daemon does.
+
+The folder is evidence toward Articles 12 and 14 of the EU AI Act. It is not legal advice, and it does
+not show compliance on its own.
+
 ## `mohar daemon [--addr <host:port>] [--max-inflight <n>] [--otlp-endpoint <url>]`
 
 Serves decisions and outcomes to agent hosts on this machine, from the log in `--dir`, which it holds

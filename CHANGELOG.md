@@ -9,6 +9,12 @@ receipt format; each such change is called out.
 
 ### Added
 
+- `mohar export --from <day> --to <day> --out <folder>` writes an evidence folder for a date range
+  (#350): the receipts between the checkpoints around the range, those checkpoints, the public key, the
+  policy, a README, and two tables worked out from the receipts dated in the range (who answered each
+  escalated action and when, and every failure with the agent's level before and after). `mohar verify`
+  checks the folder on its own. The export writes nothing when the log doesn't verify or no checkpoint
+  closes the range yet.
 - Teams on the dashboard, from the people directory (#316). The daemon's new read endpoint
   `/v1/people` gives the name, title and team of everyone the policy names, read from the SCIM export's
   `displayName`, `title` and enterprise `department` (or the direct manager when there is no
