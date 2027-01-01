@@ -1168,6 +1168,20 @@ test('the home page links each role to its own view of the dashboard, and the ad
   await expect(page).toHaveURL(/dashboard\.html#nope$/);
 });
 
+test('the home page promises the project lead only what the lead view shows', async ({ page }) => {
+  await page.goto('/');
+  const row = page.locator('.view-rows a[href="dashboard.html#lead"]');
+  await expect(row.locator('.vr-line')).toHaveText('The chain checked in your browser, AI Act Articles 12 and 14, and what an auditor export holds');
+  await row.click();
+  await page.waitForSelector('body[data-ready=true]');
+  const lead = page.locator('#view-lead');
+  await expect(lead).toBeVisible();
+  await expect(lead.locator('.stat', { hasText: 'chain checked in this browser' })).toBeVisible();
+  for (const n of ['12', '14']) await expect(lead.locator('.art-no', { hasText: `Article ${n}` })).toBeVisible();
+  await expect(lead.getByRole('heading', { name: 'What an auditor export holds' })).toBeVisible();
+  await expect(lead.locator('.export li')).toHaveCount(4);
+});
+
 // `mohar dashboard`: the same page on a team's own log. The fixture is the page and the /api/log answer
 // that a real daemon and dashboard gave in crates/mohar-cli/tests/dashboard.rs, which also checks that
 // the committed copies are still what they serve. Every figure is worked out again here from it.
