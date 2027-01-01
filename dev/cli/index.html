@@ -1678,6 +1678,7 @@ POST /v1/load  {}  -&gt;  {people: {&lt;id&gt;: {set, per_hour, flagged, asked, 
 POST /v1/rechecks  {}  -&gt;  {open: [{receipt_seq, reviewer}]}
 POST /v1/trust  {}  -&gt;  {at, log: {receipts, head}, trust: [{agent, capability, level, suspended, passed, failed, evidence, lower_bound, since, days_at_level, latest, remediation, next}]}
 POST /v1/receipts  {after?, limit?}  -&gt;  {log: {receipts, head}, oldest, gap, receipts: [{hash, receipt}]}
+POST /v1/checkpoint  {}  -&gt;  {checkpoint: {v, count, head, ts, sig}}
 </code></pre></div>
 <p><code>args_sha256</code> is the SHA-256 of the call's arguments as RFC 8785 canonical JSON. That form writes every
 number as a 64-bit float, so integers past 9007199254740991 (2^53 - 1) round to a neighbour and two
@@ -1748,6 +1749,9 @@ and <code>gap</code> is true when receipts after <code>after</code> are older th
 itself. Both endpoints give <code>log</code>, the number of receipts and the hash of the last one, so a page can
 say which receipt its figures stop at. In strict privacy mode they show ids as the log holds them,
 which means pseudonyms.</p>
+<p><code>/v1/checkpoint</code> signs a checkpoint over the log as it stands and appends it to <code>checkpoints.jsonl</code>,
+the same one <code>mohar checkpoint</code> writes. That command opens the log for writing, so it can't run while
+the daemon holds it. <code>mohar dashboard</code> asks for one before each export download.</p>
 <p><code>/v1/people</code> takes <code>{"agents": [...]}</code>, up to 1,000 agent ids, and says who is who. <code>people</code> lists
 everyone the policy names (owners, then members, then those who delegate) with the <code>name</code>, <code>title</code> and
 <code>team</code> the people directory gives them, each null when it gives none. <code>agents</code> gives each id asked about
@@ -2020,6 +2024,16 @@ sentence and no figures.</p>
 <p>Only loopback addresses are accepted. Requests must use GET and carry a <code>Host</code> header naming the
 dashboard's own address (<code>127.0.0.1:&lt;port&gt;</code> or <code>localhost:&lt;port&gt;</code>). Any other host is refused with 403,
 so a page on another site can't read the log by pointing a name of its own at 127.0.0.1.</p>
+<p>The project lead's view has a button that downloads the folder <code>mohar export</code> writes, for the days the
+page shows, as one tar file. The page asks <code>GET /api/export?from=&lt;YYYY-MM-DD&gt;&amp;to=&lt;YYYY-MM-DD&gt;</code> with the
+header <code>X-Mohar-Export: 1</code>. The dashboard has the daemon sign a checkpoint with <code>/v1/checkpoint</code>, then
+builds the folder with the same code as <code>mohar export</code>, up to that checkpoint, so receipts written
+meanwhile stay out. It checks the folder with the same verification as <code>mohar verify</code> before it answers.
+The answer is <code>application/x-tar</code> with every file under <code>mohar-evidence-&lt;from&gt;-to-&lt;to&gt;/</code>. Unpack it and
+run the <code>mohar verify</code> command its README names. Without the header the answer is 403, since a page
+on another site can make a browser send a plain GET here. Bad days are 400, a daemon that doesn't
+answer is 502, and a log that doesn't verify or a range with no receipts is 409. Each comes with a
+sentence the page shows in place of a download.</p>
 <p>Names, titles and teams come from <code>people.directory</code>. The manager's view groups agents by the team of
 the person each one runs for, with a row per team and a total row. An agent no delegation names a
 person for, or whose person the directory gives no team, is shown as unassigned. Without a directory the
