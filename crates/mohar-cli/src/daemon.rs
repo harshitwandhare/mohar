@@ -667,6 +667,7 @@ pub(crate) fn exchange(
         "/v1/trust" => trust(state, &body),
         "/v1/receipts" => receipts(state, &body),
         "/v1/people" => people(state, &body),
+        "/v1/checkpoint" => checkpoint(state, &body),
         _ => (404, json!({"error": "no such endpoint"})),
     })
 }
@@ -2066,6 +2067,26 @@ fn trust(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
     )
 }
 
+/// `POST /v1/checkpoint`: sign a checkpoint over the log as it stands, the same one `mohar checkpoint`
+/// writes, which can't run while the daemon holds the writer lock. `mohar dashboard` asks for one
+/// before it exports, so the receipts up to now have a checkpoint closing them.
+fn checkpoint(state: &State, body: &[u8]) -> (u16, serde_json::Value) {
+    if !is_empty_object(body) {
+        return bad("body must be {}");
+    }
+    let mut inner = match lock(state) {
+        Ok(g) => g,
+        Err(e) => return e,
+    };
+    match inner.log.checkpoint(&crate::now_rfc3339()) {
+        Ok(c) => (200, json!({ "checkpoint": c })),
+        Err(e) => (
+            500,
+            json!({ "error": format!("the checkpoint was not written: {e}") }),
+        ),
+    }
+}
+
 /// The body of `/v1/people`: the agent ids a page has seen in the log.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -3311,5 +3332,28 @@ mod tests {
             .unwrap_or(0);
         assert!(parse_rfc3339(&now).abs_diff(secs) <= 1);
         assert_eq!(parse_rfc3339("garbage"), 0);
+    }
+
+    #[test]
+    fn a_checkpoint_signs_the_log_as_it_stands_or_says_why_not() {
+        let s = state("checkpoint");
+        assert_eq!(checkpoint(&s, br#"{"count": 3}"#).0, 400);
+        let (code, v) = checkpoint(&s, b"{}");
+        assert_eq!(code, 200, "{v}");
+        assert_eq!(v["checkpoint"]["count"], 0);
+        let path = s.log_dir.join("checkpoints.jsonl");
+        let kept = mohar_core::store::read_checkpoints(&path).expect("read back");
+        assert_eq!(kept.len(), 1);
+        // A folder where the checkpoint file goes: nothing can be written, and the answer says so.
+        std::fs::remove_file(&path).expect("rm");
+        std::fs::create_dir(&path).expect("mkdir");
+        let (code, v) = checkpoint(&s, b"{}");
+        assert_eq!(code, 500);
+        assert!(
+            v["error"]
+                .as_str()
+                .expect("error")
+                .starts_with("the checkpoint was not written")
+        );
     }
 }

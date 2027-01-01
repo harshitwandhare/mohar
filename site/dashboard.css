@@ -100,6 +100,10 @@
 .art-name { color: var(--label-2); }
 .export li { padding: 12px 0; max-width: 70ch; }
 .export li + li { box-shadow: 0 -1px 0 var(--separator); } /* taste-skill-ignore: list row separators */
+.export-get { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-4); margin: var(--sp-5) 0 0; }
+.export-get[hidden] { display: none; }
+.export-get .button:disabled { opacity: 0.6; cursor: progress; }
+.export-state { margin: 0; color: var(--label-2); font-size: var(--s-small); max-width: 60ch; }
 
 @media (max-width: 900px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

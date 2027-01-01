@@ -1369,6 +1369,51 @@ test('mohar dashboard shows the daemon\'s error, and no figures, when the daemon
   await expect(page.locator('#dash-status')).toContainText('has no receipts yet');
 });
 
+test('mohar dashboard downloads the evidence folder for the days shown, and only once it was built', async ({ page }) => {
+  const s = liveData();
+  const day = ts => new Date(ts).toISOString().slice(0, 10);
+  const [from, to] = [day(s.log[0].ts), day(s.log[s.log.length - 1].ts)];
+  const asked = [];
+  await page.route('**/api/export?*', route => {
+    asked.push({ url: new URL(route.request().url()), header: route.request().headers()['x-mohar-export'] });
+    return route.fulfill({ body: Buffer.alloc(1024), contentType: 'application/x-tar' });
+  });
+  await liveReady(page);
+  await page.getByRole('tab', { name: 'Project lead' }).click();
+  const state = page.locator('#lead-export-state');
+  await expect(state).toHaveText(`Receipts dated ${from} to ${to} (UTC), as one .tar file.`);
+  const note = page.locator('#export-note');
+  await expect(note).toContainText('same code as mohar export');
+  await expect(note).toContainText('not legal advice');
+  await expect(note).not.toContainText('issue 359');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download the evidence folder' }).click()]);
+  expect(download.suggestedFilename()).toBe(`mohar-evidence-${from}-to-${to}.tar`);
+  expect(asked).toHaveLength(1);
+  expect([asked[0].url.searchParams.get('from'), asked[0].url.searchParams.get('to'), asked[0].header]).toEqual([from, to, '1']);
+  await expect(state).toContainText(`Downloaded mohar-evidence-${from}-to-${to}.tar.`);
+
+  // When the folder can't be made, the reason shows and nothing is saved.
+  await page.unroute('**/api/export?*');
+  await page.route('**/api/export?*', route => route.fulfill({ status: 409, body: JSON.stringify({ error: 'the log does not verify, so nothing was exported: receipt 3' }), contentType: 'application/json' }));
+  const saved = [];
+  page.on('download', d => saved.push(d));
+  await page.getByRole('button', { name: 'Download the evidence folder' }).click();
+  await expect(state).toHaveText('Nothing was downloaded. The log does not verify, so nothing was exported: receipt 3.');
+  await expect(page.getByRole('button', { name: 'Download the evidence folder' })).toBeEnabled();
+  expect(saved).toHaveLength(0);
+});
+
+test('the sample dashboard says what the export holds and that it is not legal advice, with no live button', async ({ page }) => {
+  await page.goto('/dashboard.html#lead');
+  await page.waitForSelector('body[data-ready=true]');
+  await expect(page.locator('#lead-export')).toBeHidden();
+  await expect(page.locator('.export li')).toHaveCount(4);
+  const note = page.locator('#export-note');
+  await expect(note).toContainText('offers it here as one .tar download');
+  await expect(note).toContainText('not legal advice');
+  await expect(note.getByRole('link', { name: 'issue 359' })).toHaveAttribute('href', 'https://github.com/harshitwandhare/mohar/issues/359');
+});
+
 // ---- Light and dark (site/theme.js, the light block in tokens.css) ----
 const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number);
 const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };

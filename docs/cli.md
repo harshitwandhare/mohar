@@ -178,6 +178,7 @@ POST /v1/load  {}  ->  {people: {<id>: {set, per_hour, flagged, asked, held, age
 POST /v1/rechecks  {}  ->  {open: [{receipt_seq, reviewer}]}
 POST /v1/trust  {}  ->  {at, log: {receipts, head}, trust: [{agent, capability, level, suspended, passed, failed, evidence, lower_bound, since, days_at_level, latest, remediation, next}]}
 POST /v1/receipts  {after?, limit?}  ->  {log: {receipts, head}, oldest, gap, receipts: [{hash, receipt}]}
+POST /v1/checkpoint  {}  ->  {checkpoint: {v, count, head, ts, sig}}
 ```
 
 `args_sha256` is the SHA-256 of the call's arguments as RFC 8785 canonical JSON. That form writes every
@@ -256,6 +257,10 @@ and `gap` is true when receipts after `after` are older than that and have to be
 itself. Both endpoints give `log`, the number of receipts and the hash of the last one, so a page can
 say which receipt its figures stop at. In strict privacy mode they show ids as the log holds them,
 which means pseudonyms.
+
+`/v1/checkpoint` signs a checkpoint over the log as it stands and appends it to `checkpoints.jsonl`,
+the same one `mohar checkpoint` writes. That command opens the log for writing, so it can't run while
+the daemon holds it. `mohar dashboard` asks for one before each export download.
 
 `/v1/people` takes `{"agents": [...]}`, up to 1,000 agent ids, and says who is who. `people` lists
 everyone the policy names (owners, then members, then those who delegate) with the `name`, `title` and
@@ -582,6 +587,17 @@ sentence and no figures.
 Only loopback addresses are accepted. Requests must use GET and carry a `Host` header naming the
 dashboard's own address (`127.0.0.1:<port>` or `localhost:<port>`). Any other host is refused with 403,
 so a page on another site can't read the log by pointing a name of its own at 127.0.0.1.
+
+The project lead's view has a button that downloads the folder `mohar export` writes, for the days the
+page shows, as one tar file. The page asks `GET /api/export?from=<YYYY-MM-DD>&to=<YYYY-MM-DD>` with the
+header `X-Mohar-Export: 1`. The dashboard has the daemon sign a checkpoint with `/v1/checkpoint`, then
+builds the folder with the same code as `mohar export`, up to that checkpoint, so receipts written
+meanwhile stay out. It checks the folder with the same verification as `mohar verify` before it answers.
+The answer is `application/x-tar` with every file under `mohar-evidence-<from>-to-<to>/`. Unpack it and
+run the `mohar verify` command its README names. Without the header the answer is 403, since a page
+on another site can make a browser send a plain GET here. Bad days are 400, a daemon that doesn't
+answer is 502, and a log that doesn't verify or a range with no receipts is 409. Each comes with a
+sentence the page shows in place of a download.
 
 Names, titles and teams come from `people.directory`. The manager's view groups agents by the team of
 the person each one runs for, with a row per team and a total row. An agent no delegation names a

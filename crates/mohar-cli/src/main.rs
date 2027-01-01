@@ -442,6 +442,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 from: &from,
                 to: &to,
                 out: &out,
+                upto: None,
             })?;
             println!(
                 "wrote {}: {} receipts, {} dated {from} to {to}",

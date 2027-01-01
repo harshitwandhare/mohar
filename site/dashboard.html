@@ -126,7 +126,11 @@
       <li>Who approved or refused each escalated action, and when</li>
       <li>Every failure, the agent it counts against, and that agent&rsquo;s level before and after</li>
     </ul>
-    <p class="fine"><code>mohar export</code> writes this folder for a date range, and <code>mohar verify</code> checks it on its own (<a href="https://github.com/harshitwandhare/mohar/blob/main/docs/cli.md">command reference</a>). A download button here is next (<a href="https://github.com/harshitwandhare/mohar/issues/351">issue 351</a>). This is an engineering map of the AI Act, not legal advice. The <a href="compliance.html">compliance page</a> has the details.</p>
+    <div class="export-get" id="lead-export" hidden>
+      <button type="button" class="button" id="lead-export-btn">Download the evidence folder</button>
+      <p class="export-state" id="lead-export-state" role="status"></p>
+    </div>
+    <p class="fine" id="export-note"><code>mohar export</code> writes this folder for a date range, and <code>mohar verify</code> checks it on its own (<a href="https://github.com/harshitwandhare/mohar/blob/main/docs/cli.md">command reference</a>). On your own log, <code>mohar dashboard</code> offers it here as one .tar download for the days shown. A sample folder for this page is next (<a href="https://github.com/harshitwandhare/mohar/issues/359">issue 359</a>). This is an engineering map of the AI Act, not legal advice. The <a href="compliance.html">compliance page</a> has the details.</p>
   </section>
 
   <section class="own-log" aria-labelledby="own-log-h" data-changelog="`mohar dashboard` serves the team dashboard">
