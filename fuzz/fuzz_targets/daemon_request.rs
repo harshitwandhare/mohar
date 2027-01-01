@@ -38,7 +38,7 @@ use mohar_core::{SigningKey, public_key_string};
 use serde_json::{Value, json};
 
 /// Every endpoint, so a body can be sent to each without the fuzzer having to spell the path.
-const ENDPOINTS: [&str; 15] = [
+const ENDPOINTS: [&str; 16] = [
     "/v1/decide",
     "/v1/outcome",
     "/v1/verify",
@@ -53,6 +53,7 @@ const ENDPOINTS: [&str; 15] = [
     "/v1/trust",
     "/v1/receipts",
     "/v1/people",
+    "/v1/checkpoint",
     "/v1/nothing",
 ];
 

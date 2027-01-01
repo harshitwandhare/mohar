@@ -380,6 +380,37 @@
     $('lead-a14').textContent = `${num(asked)} ${asked === 1 ? 'action' : 'actions'} went to a named person before they could run. ${num(refused)} ${refused === 1 ? 'was' : 'were'} refused. Every answer is bound to the hash of the exact action the person saw.`;
   };
 
+  // The lead's download: the folder `mohar export` writes, for the days these receipts cover. It
+  // starts only once mohar dashboard has built and checked it; otherwise the reason shows here.
+  if (live) {
+    const box = $('lead-export'), btn = $('lead-export-btn'), state = $('lead-export-state');
+    const from = new Date(log[0].ts).toISOString().slice(0, 10), to = new Date(end).toISOString().slice(0, 10);
+    const file = `mohar-evidence-${from}-to-${to}.tar`;
+    box.hidden = false;
+    state.textContent = `Receipts dated ${from} to ${to} (UTC), as one .tar file.`;
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      state.textContent = 'Signing a checkpoint and checking the folder.';
+      try {
+        const r = await fetch(`api/export?from=${from}&to=${to}`, { cache: 'no-store', headers: { 'X-Mohar-Export': '1' } });
+        if (!r.ok) {
+          const why = await r.json().catch(() => ({}));
+          throw new Error(why.error || `mohar dashboard answered ${r.status}.`);
+        }
+        const url = URL.createObjectURL(await r.blob());
+        const a = el('a'); a.href = url; a.download = file; a.hidden = true;
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60e3);
+        state.textContent = `Downloaded ${file}. mohar dashboard checked it before the download started.`;
+      } catch (e) {
+        const why = e.message.charAt(0).toUpperCase() + e.message.slice(1);
+        state.textContent = `Nothing was downloaded. ${why.endsWith('.') ? why : `${why}.`}`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
   // Which log and which receipt the figures stop at.
   if (live) {
     const flag = $('live-flag'); flag.replaceChildren();

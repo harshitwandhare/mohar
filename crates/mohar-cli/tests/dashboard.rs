@@ -506,3 +506,134 @@ fn an_empty_log_is_an_empty_list_and_only_loopback_is_served() {
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("public.key"));
 }
+
+fn export_get(port: u16, query: &str, header: bool) -> (u16, Vec<(String, String)>, Vec<u8>) {
+    let extra = if header { "X-Mohar-Export: 1\r\n" } else { "" };
+    raw(
+        port,
+        &format!("GET /api/export?{query} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra}\r\n"),
+    )
+}
+
+fn checkpoints(dir: &Path) -> usize {
+    std::fs::read_to_string(dir.join("checkpoints.jsonl")).map_or(0, |t| t.lines().count())
+}
+
+fn header<'h>(headers: &'h [(String, String)], name: &str) -> Option<&'h str> {
+    headers
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
+}
+
+#[test]
+fn the_lead_downloads_an_export_that_verifies_on_its_own() {
+    let dir = fresh_log("export");
+    let daemon = Server::daemon(&dir);
+    ask(daemon.port, DOCS, "Read", "README.md", "a1");
+    ask(daemon.port, APP, "Read", "src/lib.rs", "b2");
+    let dash = Server::dashboard(&dir, &daemon.url());
+    let (_, log) = get_json(dash.port, "/api/log");
+    let first: Value =
+        serde_json::from_str(log["receipts"][0].as_str().expect("line")).expect("receipt");
+    let day = first["ts"].as_str().expect("ts")[..10].to_string();
+    let range = format!("from={day}&to={day}");
+
+    // A plain GET, as a page elsewhere could make a browser send, gets nothing and writes nothing.
+    let (status, _, _) = export_get(dash.port, &range, false);
+    assert_eq!(status, 403);
+    let (status, _, _) = raw(
+        dash.port,
+        &format!(
+            "GET /api/export?{range} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-Mohar-Export: yes\r\n\r\n",
+            dash.port
+        ),
+    );
+    assert_eq!(status, 403, "only the value the page sends counts");
+    assert_eq!(checkpoints(&dir), 0);
+    for bad in [
+        format!("from={day}"),
+        format!("from=../{day}&to={day}"),
+        format!("{range}&to={day}"),
+        format!("{range}&at=1"),
+    ] {
+        let (status, _, body) = export_get(dash.port, &bad, true);
+        assert_eq!(status, 400, "{bad}: {}", String::from_utf8_lossy(&body));
+    }
+    assert_eq!(
+        checkpoints(&dir),
+        0,
+        "a refused request asks for no checkpoint"
+    );
+
+    let (status, headers, body) = export_get(dash.port, &range, true);
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(header(&headers, "content-type"), Some("application/x-tar"));
+    let name = format!("mohar-evidence-{day}-to-{day}");
+    assert_eq!(
+        header(&headers, "content-disposition"),
+        Some(format!("attachment; filename=\"{name}.tar\"").as_str())
+    );
+    assert_eq!(checkpoints(&dir), 1, "the daemon signed a checkpoint first");
+    // Unpacked by the system's own tar, then checked by `mohar verify` with nothing else.
+    let base = std::env::temp_dir().join(format!("mohar-dash-download-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).expect("mkdir");
+    std::fs::write(base.join("evidence.tar"), &body).expect("write tar");
+    let unpacked = Command::new("tar")
+        .args(["-xf", "evidence.tar"])
+        .current_dir(&base)
+        .status()
+        .expect("tar");
+    assert!(unpacked.success());
+    let folder = base.join(&name);
+    let verify = Command::new(BIN)
+        .arg("--dir")
+        .arg(&folder)
+        .arg("verify")
+        .output()
+        .expect("verify");
+    let said = String::from_utf8_lossy(&verify.stdout);
+    assert!(verify.status.success() && said.starts_with("ok"), "{said}");
+    let readme = std::fs::read_to_string(folder.join("README.md")).expect("readme");
+    assert!(readme.contains("It is not legal advice"));
+    let held = std::fs::read_to_string(folder.join("receipts.jsonl")).expect("receipts");
+    assert_eq!(held.lines().count(), 2);
+
+    // The receipts since then get a checkpoint of their own on the next download.
+    ask(daemon.port, DOCS, "Read", "docs/a.md", "c3");
+    let (status, _, body) = export_get(dash.port, &range, true);
+    assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(checkpoints(&dir), 2);
+
+    // A range with nothing in it, and a log that no longer verifies: a reason, and no file.
+    let (status, headers, body) = export_get(dash.port, "from=2020-01-01&to=2020-01-02", true);
+    let v: Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(status, 409);
+    assert!(header(&headers, "content-disposition").is_none());
+    assert!(
+        v["error"]
+            .as_str()
+            .expect("error")
+            .contains("no receipts dated"),
+        "{v}"
+    );
+    let other = fresh_log("export-other");
+    std::fs::copy(other.join("public.key"), dir.join("public.key")).expect("swap key");
+    let (status, headers, body) = export_get(dash.port, &range, true);
+    let v: Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(status, 409);
+    assert!(header(&headers, "content-disposition").is_none());
+    assert!(
+        v["error"]
+            .as_str()
+            .expect("error")
+            .contains("does not verify"),
+        "{v}"
+    );
+
+    // With the daemon gone there is no checkpoint, so no export.
+    drop(daemon);
+    let (status, _, body) = export_get(dash.port, &range, true);
+    assert_eq!(status, 502, "{}", String::from_utf8_lossy(&body));
+}

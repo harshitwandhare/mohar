@@ -9,6 +9,11 @@ receipt format; each such change is called out.
 
 ### Added
 
+- The project lead's view on `mohar dashboard` downloads the auditor evidence folder for the days it
+  shows (#351): the folder `mohar export` writes, as one tar file, built by the same code and checked
+  before the download starts. When it can't be made, the page says why and nothing is saved. The daemon
+  has a new endpoint, `/v1/checkpoint`, which signs the checkpoint each download closes with, since
+  `mohar checkpoint` can't open a log the daemon holds.
 - `mohar export --from <day> --to <day> --out <folder>` writes an evidence folder for a date range
   (#350): the receipts between the checkpoints around the range, those checkpoints, the public key, the
   policy, a README, and two tables worked out from the receipts dated in the range (who answered each

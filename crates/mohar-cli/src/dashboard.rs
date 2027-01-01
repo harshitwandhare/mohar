@@ -8,20 +8,26 @@
 //! can check the chain again. Anything that can't be read or checked is an error the page shows in
 //! place of figures.
 //!
+//! `/api/export` hands the project lead the folder `mohar export` writes, as one tar file: the daemon
+//! signs a checkpoint over the log as it stands, then the same code as the command builds and verifies
+//! the folder for the days asked, up to that checkpoint.
+//!
 //! It listens on loopback only, answers GET only, and refuses any request whose Host header isn't its
 //! own address, so a web page from elsewhere can't reach the log through it by rebinding a name to
-//! 127.0.0.1.
+//! 127.0.0.1. The export also needs a header only the page's own script sends, since a page elsewhere
+//! can make a browser send a plain GET here and each export has the daemon write a checkpoint.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use mohar_core::{ChainVerifier, Receipt, VerifyingKey, canonical_bytes, public_key_string};
 use serde_json::{Value, json};
 
-use crate::hook;
+use crate::{export, hook};
 
 /// The page, its stylesheets, script and mark, exactly as the site serves them.
 const PAGE: &str = include_str!("../../../site/dashboard.html");
@@ -71,6 +77,11 @@ const SITE: &str = "https://mohar-liard.vercel.app/";
 const WINDOW: usize = 1_000;
 const MAX_HEAD: usize = 8 * 1024;
 const MAX_INFLIGHT: usize = 32;
+/// The header the page's script sends with an export request. A cross-site page can't add it without
+/// a CORS preflight, which this server never answers.
+const EXPORT_HEADER: &str = "x-mohar-export";
+/// Numbers each export's temporary folder, so two at once never share one.
+static EXPORTS: AtomicU64 = AtomicU64::new(0);
 
 pub struct Config {
     /// Loopback address to listen on.
@@ -126,6 +137,7 @@ pub fn serve(cfg: Config) -> Result<(), String> {
                 503,
                 "application/json",
                 body.as_bytes(),
+                None,
             );
             continue;
         }
@@ -186,6 +198,10 @@ pub(crate) fn live_page() -> String {
             "    <p class=\"live-flag\" id=\"live-flag\">Your own log, read from the daemon on this machine.</p>".to_string()
         } else if t.starts_with("<p class=\"credits\">") {
             "  <p class=\"credits\">Apache-2.0. Served by mohar dashboard from your own log, on this machine only.</p>".to_string()
+        } else if t.starts_with("<p class=\"fine\" id=\"export-note\">") {
+            absolute_links(
+                "    <p class=\"fine\" id=\"export-note\">The button has the daemon sign a checkpoint, then builds the folder for the days shown with the same code as <code>mohar export</code> and checks it before the download starts. Unpack the .tar and run <code>mohar verify</code> in the folder. Its README has the exact command. This is an engineering map of the AI Act, not legal advice. The <a href=\"compliance.html\">compliance page</a> has the details.</p>",
+            )
         } else if t == "<body>" {
             "<body data-source=\"live\">".to_string()
         } else {
@@ -230,43 +246,123 @@ fn absolute_links(line: &str) -> String {
     out
 }
 
+/// An answer: status, content type, body, and for a download the file name to save it as.
+type Answer = (u16, &'static str, Vec<u8>, Option<String>);
+
 fn handle(stream: &mut TcpStream, s: &Server) {
-    let (status, kind, body): (u16, &str, Vec<u8>) = match read_head(stream) {
-        Err((status, msg)) => (status, "application/json", error(msg)),
-        Ok((method, _, _)) if method != "GET" => {
-            (405, "application/json", error("only GET is accepted"))
+    let (status, kind, body, file): Answer = match read_head(stream) {
+        Err((status, msg)) => (status, "application/json", error(msg), None),
+        Ok(head) if head.method != "GET" => {
+            (405, "application/json", error("only GET is accepted"), None)
         }
-        Ok((_, _, host)) if !s.hosts.iter().any(|h| Some(h.as_str()) == host.as_deref()) => (
-            403,
-            "application/json",
-            error("the Host header must be this server's own address"),
-        ),
-        Ok((_, path, _)) => route(s, path.split('?').next().unwrap_or("")),
+        Ok(head)
+            if !s
+                .hosts
+                .iter()
+                .any(|h| Some(h.as_str()) == head.host.as_deref()) =>
+        {
+            (
+                403,
+                "application/json",
+                error("the Host header must be this server's own address"),
+                None,
+            )
+        }
+        Ok(head) => route(s, &head),
     };
-    respond(stream, &s.headers, status, kind, &body);
+    respond(stream, &s.headers, status, kind, &body, file.as_deref());
 }
 
-fn route(s: &Server, path: &str) -> (u16, &'static str, Vec<u8>) {
+fn route(s: &Server, head: &Head) -> Answer {
+    let (path, query) = head.path.split_once('?').unwrap_or((&head.path, ""));
     match path {
-        "/" | "/dashboard.html" => (200, "text/html; charset=utf-8", s.page.clone().into_bytes()),
+        "/" | "/dashboard.html" => (
+            200,
+            "text/html; charset=utf-8",
+            s.page.clone().into_bytes(),
+            None,
+        ),
         "/api/log" => {
             let (status, v) = log_answer(&s.cfg);
-            (status, "application/json", v.to_string().into_bytes())
+            (status, "application/json", v.to_string().into_bytes(), None)
         }
+        "/api/export" if !head.export => (
+            403,
+            "application/json",
+            error("an export is asked for by the dashboard page's own button"),
+            None,
+        ),
+        "/api/export" => match export_answer(&s.cfg, query) {
+            Ok((file, tar)) => (200, "application/x-tar", tar, Some(file)),
+            Err((status, msg)) => (status, "application/json", error(&msg), None),
+        },
         _ => match FILES.iter().find(|(p, _, _)| *p == path) {
-            Some((_, kind, bytes)) => (200, kind, bytes.to_vec()),
-            None => (404, "application/json", error("no such page")),
+            Some((_, kind, bytes)) => (200, kind, bytes.to_vec(), None),
+            None => (404, "application/json", error("no such page"), None),
         },
     }
+}
+
+/// What `/api/export?from=YYYY-MM-DD&to=YYYY-MM-DD` answers: the file name and the tar, or a status
+/// and the sentence saying why there is none. Nothing is downloaded unless the folder verified.
+pub(crate) fn export_answer(cfg: &Config, query: &str) -> Result<(String, Vec<u8>), (u16, String)> {
+    let asked = "An export takes from and to, each once, as a day like 2026-12-01.";
+    let (mut from, mut to) = (None, None);
+    for pair in query.split('&') {
+        match pair.split_once('=') {
+            Some(("from", v)) if from.is_none() => from = Some(v),
+            Some(("to", v)) if to.is_none() => to = Some(v),
+            _ => return Err((400, asked.into())),
+        }
+    }
+    // Checked here as well as by the export itself: the days name a folder on disk.
+    let (Some(from), Some(to)) = (from, to) else {
+        return Err((400, asked.into()));
+    };
+    if !export::is_date(from) || !export::is_date(to) {
+        return Err((400, asked.into()));
+    }
+    let made = ask(cfg, "/v1/checkpoint", &json!({})).map_err(|e| (502, e))?;
+    let count = made["checkpoint"]["count"]
+        .as_u64()
+        .ok_or((502, "The daemon's checkpoint has no count.".to_string()))?;
+    let name = format!("mohar-evidence-{from}-to-{to}");
+    let tmp = std::env::temp_dir().join(format!(
+        "mohar-dashboard-export-{}-{}",
+        std::process::id(),
+        EXPORTS.fetch_add(1, Ordering::SeqCst)
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).map_err(|e| (500, format!("{}: {e}", tmp.display())))?;
+    let out = tmp.join(&name);
+    let built = export::run(&export::Request {
+        dir: Path::new(&cfg.log_dir),
+        from,
+        to,
+        out: &out,
+        upto: Some(count),
+    })
+    .map_err(|e| (409, e))
+    .and_then(|_| export::tar(&out, &name).map_err(|e| (500, e)));
+    let _ = std::fs::remove_dir_all(&tmp);
+    built.map(|tar| (format!("{name}.tar"), tar))
 }
 
 fn error(msg: &str) -> Vec<u8> {
     json!({ "error": msg }).to_string().into_bytes()
 }
 
-type Head = (String, String, Option<String>);
+/// What a request head says that matters here.
+struct Head {
+    method: String,
+    path: String,
+    host: Option<String>,
+    /// Whether it carries the export header.
+    export: bool,
+}
 
-/// Read a request head: method, path and Host. Bodies aren't read; nothing here takes one.
+/// Read a request head: method, path, Host and the export header. Bodies aren't read; nothing here
+/// takes one.
 fn read_head(stream: &mut TcpStream) -> Result<Head, (u16, &'static str)> {
     let mut buf = Vec::with_capacity(1024);
     let mut chunk = [0u8; 1024];
@@ -293,7 +389,7 @@ fn read_head(stream: &mut TcpStream) -> Result<Head, (u16, &'static str)> {
     else {
         return Err((400, "not an HTTP request"));
     };
-    let mut host = None;
+    let (mut host, mut export) = (None, false);
     for line in lines {
         let (name, value) = line.split_once(':').ok_or((400, "malformed header"))?;
         if name.trim().eq_ignore_ascii_case("host") {
@@ -301,9 +397,16 @@ fn read_head(stream: &mut TcpStream) -> Result<Head, (u16, &'static str)> {
                 return Err((400, "more than one Host header"));
             }
             host = Some(value.trim().to_string());
+        } else if name.trim().eq_ignore_ascii_case(EXPORT_HEADER) {
+            export = value.trim() == "1";
         }
     }
-    Ok((method.to_string(), path.to_string(), host))
+    Ok(Head {
+        method: method.to_string(),
+        path: path.to_string(),
+        host,
+        export,
+    })
 }
 
 fn respond(
@@ -312,6 +415,7 @@ fn respond(
     status: u16,
     kind: &str,
     body: &[u8],
+    file: Option<&str>,
 ) {
     let reason = match status {
         200 => "OK",
@@ -320,7 +424,9 @@ fn respond(
         404 => "Not Found",
         405 => "Method Not Allowed",
         408 => "Request Timeout",
+        409 => "Conflict",
         431 => "Request Header Fields Too Large",
+        500 => "Internal Server Error",
         502 => "Bad Gateway",
         _ => "Service Unavailable",
     };
@@ -328,6 +434,12 @@ fn respond(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n",
         body.len()
     );
+    if let Some(file) = file {
+        // The name is built from two checked dates, so it needs no quoting beyond the quotes.
+        head.push_str(&format!(
+            "Content-Disposition: attachment; filename=\"{file}\"\r\n"
+        ));
+    }
     for (k, v) in headers {
         head.push_str(&format!("{k}: {v}\r\n"));
     }
@@ -437,6 +549,12 @@ mod tests {
         assert!(page.contains(&format!("<a href=\"{SITE}design.html\">Design</a>")));
         assert!(page.contains("<a href=\"/\" aria-current=\"page\">Dashboard</a>"));
         assert!(page.contains("<link rel=\"stylesheet\" href=\"tokens.css\">"));
+        // The live export line says what the button does and links the compliance page on the site.
+        assert!(!page.contains("issues/359"));
+        assert!(page.contains("same code as <code>mohar export</code>"));
+        assert!(page.contains(&format!(
+            "<a href=\"{SITE}compliance.html\">compliance page</a>"
+        )));
     }
 
     #[test]
@@ -493,6 +611,101 @@ mod tests {
             !headers
                 .iter()
                 .any(|(k, _)| k == "Strict-Transport-Security")
+        );
+    }
+
+    /// A daemon that answers one request with `body`, whatever was asked.
+    fn one_answer(body: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let url = format!("http://{}", listener.local_addr().expect("addr"));
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().expect("accept");
+            // Read the whole request first: closing on unread bytes resets the connection.
+            let (mut got, mut chunk) = (Vec::new(), [0u8; 1024]);
+            let done = |got: &[u8]| {
+                let text = String::from_utf8_lossy(got);
+                text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+                    head.lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|n| n.trim().parse::<usize>())
+                        })
+                        .and_then(Result::ok)
+                        .is_some_and(|n| body.len() >= n)
+                })
+            };
+            while !done(&got) {
+                match s.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => got.extend_from_slice(&chunk[..n]),
+                }
+            }
+            let _ = write!(
+                s,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        });
+        url
+    }
+
+    #[test]
+    fn the_export_stops_at_the_checkpoint_the_daemon_just_signed() {
+        use mohar_core::store::FileLog;
+        use mohar_core::{Action, Decision, Entry};
+        let dir = std::env::temp_dir().join(format!("mohar-dash-upto-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut log = FileLog::init(&dir).expect("init");
+        let entry = |target: &str| Entry {
+            ts: "2026-11-02T10:00:00.000Z".to_string(),
+            agent_id: "agent:a".to_string(),
+            action: Action {
+                capability: "fs.read".to_string(),
+                tool: "Read".to_string(),
+                target: target.to_string(),
+                args_sha256: "0".repeat(64),
+            },
+            decision: Decision {
+                result: "allow".to_string(),
+                level: 0,
+                by: "score".to_string(),
+                review: false,
+                to: Vec::new(),
+            },
+            person: None,
+            verification: None,
+        };
+        log.append(entry("a")).expect("0");
+        log.append(entry("b")).expect("1");
+        log.checkpoint("2026-11-02T10:00:01.000Z")
+            .expect("checkpoint");
+        // Written between the daemon's checkpoint and the export, as a busy daemon would.
+        log.append(entry("c")).expect("2");
+        let cfg = Config {
+            addr: "127.0.0.1:0".parse().expect("addr"),
+            daemon: one_answer(r#"{"checkpoint": {"count": 2}}"#),
+            key: log.verifying_key(),
+            log_dir: dir.display().to_string(),
+        };
+        drop(log);
+        let (file, tar) = export_answer(&cfg, "from=2026-11-02&to=2026-11-02").expect("export");
+        assert_eq!(file, "mohar-evidence-2026-11-02-to-2026-11-02.tar");
+        let text = String::from_utf8_lossy(&tar);
+        assert!(text.contains("\"target\":\"b\""));
+        assert!(
+            !text.contains("\"target\":\"c\""),
+            "receipt 2 came after the checkpoint"
+        );
+        let cfg = Config {
+            daemon: one_answer(r#"{"checkpoint": {}}"#),
+            ..cfg
+        };
+        let (status, msg) =
+            export_answer(&cfg, "from=2026-11-02&to=2026-11-02").expect_err("no count");
+        assert_eq!(
+            (status, msg.as_str()),
+            (502, "The daemon's checkpoint has no count.")
         );
     }
 

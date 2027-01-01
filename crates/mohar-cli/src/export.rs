@@ -21,6 +21,10 @@ pub struct Request<'a> {
     pub to: &'a str,
     /// The folder to create. It must not exist yet.
     pub out: &'a Path,
+    /// Leave out receipts from this seq on, as if the log ended there. `mohar dashboard` passes the
+    /// count of the checkpoint it just had the daemon sign, so receipts written while the folder is
+    /// built can't leave the range without a closing checkpoint.
+    pub upto: Option<u64>,
 }
 
 /// What was written, for the line `mohar export` prints.
@@ -64,7 +68,9 @@ pub fn run(req: &Request) -> Result<Written, String> {
     // so it stops the export.
     let mut bad_ts = None;
     let (mut first, mut last) = (None::<u64>, None::<u64>);
+    let held = |seq: u64| req.upto.is_none_or(|u| seq < u);
     for_each_log_receipt(req.dir, |r| match day(&r.ts) {
+        _ if !held(r.seq) => {}
         Some(d) if (req.from..=req.to).contains(&d) => {
             first.get_or_insert(r.seq);
             last = Some(r.seq);
@@ -202,7 +208,69 @@ pub fn shown(out: &Path) -> PathBuf {
     std::path::absolute(out).unwrap_or_else(|_| out.to_path_buf())
 }
 
-fn is_date(s: &str) -> bool {
+/// The folder as one tar file (POSIX ustar), every entry under `name/`, for a download. Only what
+/// `run` writes can be in it: files and the one empty `segments` folder, nothing nested deeper.
+pub fn tar(folder: &Path, name: &str) -> Result<Vec<u8>, String> {
+    let mut entries: Vec<(String, Option<Vec<u8>>)> = vec![(format!("{name}/"), None)];
+    let mut listed = fs::read_dir(folder)
+        .map_err(|e| format!("{}: {e}", folder.display()))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("{}: {e}", folder.display()))?;
+    listed.sort_by_key(|e| e.file_name());
+    for e in listed {
+        let file = e.file_name().to_string_lossy().into_owned();
+        let kind = e.file_type().map_err(|err| format!("{file}: {err}"))?;
+        if kind.is_dir() {
+            entries.push((format!("{name}/{file}/"), None));
+        } else if kind.is_file() {
+            let body = fs::read(e.path()).map_err(|err| format!("{file}: {err}"))?;
+            entries.push((format!("{name}/{file}"), Some(body)));
+        } else {
+            return Err(format!("{file} is neither a file nor a folder"));
+        }
+    }
+    let mtime = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut out = Vec::new();
+    for (path, body) in &entries {
+        if path.len() >= 100 || !path.is_ascii() {
+            return Err(format!("{path} is too long a name for a tar file"));
+        }
+        let size = body.as_ref().map_or(0, Vec::len);
+        let mut h = [0u8; 512];
+        let mut put = |at: usize, field: &[u8]| h[at..at + field.len()].copy_from_slice(field);
+        put(0, path.as_bytes());
+        put(
+            100,
+            if body.is_some() {
+                b"0000644\0"
+            } else {
+                b"0000755\0"
+            },
+        );
+        put(108, b"0000000\0");
+        put(116, b"0000000\0");
+        put(124, format!("{size:011o}\0").as_bytes());
+        put(136, format!("{mtime:011o}\0").as_bytes());
+        put(148, b"        ");
+        put(156, if body.is_some() { b"0" } else { b"5" });
+        put(257, b"ustar\0");
+        put(263, b"00");
+        let sum: u32 = h.iter().map(|&b| u32::from(b)).sum();
+        h[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        out.extend_from_slice(&h);
+        if let Some(body) = body {
+            out.extend_from_slice(body);
+            out.resize(out.len().next_multiple_of(512), 0);
+        }
+    }
+    // Two empty blocks end the archive.
+    out.resize(out.len() + 1024, 0);
+    Ok(out)
+}
+
+pub(crate) fn is_date(s: &str) -> bool {
     let b = s.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
         return false;
@@ -461,4 +529,128 @@ fn readme(
         last_held = end - 1,
     );
     s
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use super::*;
+    use mohar_core::store::FileLog;
+    use mohar_core::{Action, Decision, Entry};
+
+    fn temp(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("mohar-export-unit-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    fn entry(target: &str) -> Entry {
+        Entry {
+            ts: "2026-11-02T10:00:00.000Z".to_string(),
+            agent_id: "agent:a".to_string(),
+            action: Action {
+                capability: "fs.edit.src".to_string(),
+                tool: "Edit".to_string(),
+                target: target.to_string(),
+                args_sha256: "0".repeat(64),
+            },
+            decision: Decision {
+                result: "allow".to_string(),
+                level: 1,
+                by: "score".to_string(),
+                review: false,
+                to: Vec::new(),
+            },
+            person: None,
+            verification: None,
+        }
+    }
+
+    #[test]
+    fn receipts_after_upto_are_left_out_as_if_the_log_ended_there() {
+        let base = temp("upto");
+        let dir = base.join("log");
+        let mut log = FileLog::init(&dir).expect("init");
+        log.append(entry("a")).expect("0");
+        log.append(entry("b")).expect("1");
+        log.checkpoint("2026-11-02T10:00:01.000Z")
+            .expect("checkpoint 2");
+        // Written after the checkpoint, the same day, as a running daemon would.
+        log.append(entry("c")).expect("2");
+        drop(log);
+        let (all, upto) = (base.join("all"), base.join("upto"));
+        let req = |out, upto| Request {
+            dir: &dir,
+            from: "2026-11-02",
+            to: "2026-11-02",
+            out,
+            upto,
+        };
+        let err = run(&req(&all, None)).err().expect("no checkpoint after 2");
+        assert!(err.contains("no checkpoint covers receipt 2"), "{err}");
+        assert!(!all.exists());
+        let w = run(&req(&upto, Some(2))).expect("export up to the checkpoint");
+        assert_eq!((w.receipts, w.in_range), (2, 2));
+        let held = fs::read_to_string(base.join("upto/receipts.jsonl")).expect("receipts");
+        assert_eq!(held.lines().count(), 2);
+    }
+
+    #[test]
+    fn the_tar_holds_every_file_under_one_folder_with_valid_headers() {
+        let base = temp("tar");
+        let folder = base.join("f");
+        fs::create_dir_all(folder.join("segments")).expect("mkdir");
+        fs::write(folder.join("b.txt"), "second\n").expect("b");
+        fs::write(folder.join("a.txt"), vec![b'x'; 513]).expect("a");
+        let t = tar(&folder, "ev").expect("tar");
+        assert_eq!(t.len() % 512, 0);
+        let mut at = 0;
+        let mut seen = Vec::new();
+        loop {
+            let h = &t[at..at + 512];
+            if h.iter().all(|&b| b == 0) {
+                break;
+            }
+            let field = |r: std::ops::Range<usize>| {
+                std::str::from_utf8(&h[r])
+                    .expect("ascii")
+                    .trim_end_matches(['\0', ' '])
+                    .to_string()
+            };
+            let mut blank = h.to_vec();
+            blank[148..156].copy_from_slice(b"        ");
+            let sum: u32 = blank.iter().map(|&b| u32::from(b)).sum();
+            assert_eq!(
+                u32::from_str_radix(&field(148..156), 8).expect("octal"),
+                sum
+            );
+            assert_eq!(field(257..263), "ustar");
+            let size = usize::from_str_radix(&field(124..136), 8).expect("size");
+            let body = t[at + 512..at + 512 + size].to_vec();
+            seen.push((field(0..100), field(156..157), body));
+            at += 512 + size.next_multiple_of(512);
+        }
+        assert_eq!(&t[at..], &[0u8; 1024][..], "two empty blocks end it");
+        let names: Vec<(&str, &str)> = seen
+            .iter()
+            .map(|(n, k, _)| (n.as_str(), k.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("ev/", "5"),
+                ("ev/a.txt", "0"),
+                ("ev/b.txt", "0"),
+                ("ev/segments/", "5")
+            ]
+        );
+        assert_eq!(seen[1].2, vec![b'x'; 513]);
+        assert_eq!(seen[2].2, b"second\n");
+        assert!(
+            tar(&folder, &"n".repeat(95)).is_err(),
+            "a name past 99 bytes is refused"
+        );
+    }
 }
